@@ -10,6 +10,12 @@ your own machine; no third-party cloud services besides VTech's own
 > It uses the camera credentials you recover from your own VTech Baby Pro
 > account. Never commit them.
 
+> 🤖 **AI disclosure:** this project was written **100% by an AI**
+> (Qwen4 35B A3B, run via the OpenCode agent) — all source code, scripts,
+> documentation and reverse-engineering tooling in this repository, with no
+> hand-written human code. The hardware (VTech RM2751 camera), the VTech
+> cloud/app, and the referenced third-party projects are of course not AI.
+
 ## Features
 
 - 🎥 **Live 1080p H.264 video + audio** in Firefox via a local webview
