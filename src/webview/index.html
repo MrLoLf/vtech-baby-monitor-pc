@@ -5,73 +5,149 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>VTech Baby Monitor</title>
     <style>
+        :root {
+            --bg: #0e1116;
+            --panel: rgba(255, 255, 255, 0.04);
+            --panel-border: rgba(255, 255, 255, 0.08);
+            --text: #e8ebf0;
+            --text-dim: #8b93a3;
+            --accent: #4cc2ff;
+            --danger: #ff5470;
+            --ok: #3dd68c;
+            --warn: #ffc53d;
+            --radius: 14px;
+        }
+        * { box-sizing: border-box; }
         html, body {
             height: 100%;
             margin: 0;
-            background: #111;
-            color: #eee;
-            font-family: system-ui, sans-serif;
+            background: radial-gradient(1200px 600px at 50% -10%, #1b2330 0%, var(--bg) 55%);
+            color: var(--text);
+            font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
         }
         main {
             display: flex;
             flex-direction: column;
+            gap: 14px;
             height: 100%;
             max-width: 1280px;
             margin: 0 auto;
+            padding: 18px 20px;
         }
         header {
             display: flex;
             align-items: center;
-            gap: 1em;
-            padding: 0.6em 1em;
+            gap: 10px;
         }
         header h1 {
-            font-size: 1.1em;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.05em;
+            font-weight: 600;
+            letter-spacing: 0.02em;
             margin: 0;
             flex: 1;
         }
+        header h1::before {
+            content: "";
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 10px var(--accent);
+        }
         button {
             font: inherit;
-            padding: 0.5em 1.2em;
-            border: 1px solid #555;
-            border-radius: 6px;
-            background: #222;
-            color: #eee;
+            font-size: 0.9em;
+            font-weight: 600;
+            padding: 0.55em 1.3em;
+            border: 1px solid var(--panel-border);
+            border-radius: 999px;
+            background: var(--panel);
+            color: var(--text);
             cursor: pointer;
+            backdrop-filter: blur(8px);
+            transition: background 0.15s, border-color 0.15s, transform 0.1s, box-shadow 0.15s;
         }
+        button:hover { background: rgba(255, 255, 255, 0.09); }
+        button:active { transform: scale(0.97); }
         button.active {
-            background: #b32;
-            border-color: #b32;
+            background: var(--danger);
+            border-color: var(--danger);
+            color: #fff;
+            box-shadow: 0 0 14px rgba(255, 84, 112, 0.45);
+        }
+        #talk.active { animation: pulse 1.6s ease-in-out infinite; }
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 8px rgba(255, 84, 112, 0.4); }
+            50%      { box-shadow: 0 0 20px rgba(255, 84, 112, 0.75); }
         }
         #player {
             flex: 1;
             min-height: 0;
             background: #000;
+            border: 1px solid var(--panel-border);
+            border-radius: var(--radius);
+            overflow: hidden;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
         }
         #status {
-            padding: 0.4em 1em;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 0.5em 0.4em 0;
             font-size: 0.85em;
-            color: #888;
+            color: var(--text-dim);
         }
+        #status::before {
+            content: "";
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--warn);
+            transition: background 0.3s;
+        }
+        #status.ok::before { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+        #status.err::before { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
         #settings {
             display: flex;
             align-items: center;
-            gap: 0.6em;
+            gap: 14px;
             flex-wrap: wrap;
-            padding: 0.5em 1em;
-            border-top: 1px solid #333;
+            padding: 12px 16px;
+            border: 1px solid var(--panel-border);
+            border-radius: var(--radius);
+            background: var(--panel);
+            backdrop-filter: blur(8px);
             font-size: 0.9em;
         }
+        .field {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
         #settings label {
-            color: #888;
+            color: var(--text-dim);
+            font-size: 0.9em;
+            white-space: nowrap;
         }
         select {
             font: inherit;
-            padding: 0.35em 0.6em;
-            border: 1px solid #555;
-            border-radius: 6px;
-            background: #222;
-            color: #eee;
+            padding: 0.4em 2em 0.4em 0.8em;
+            border: 1px solid var(--panel-border);
+            border-radius: 10px;
+            background: #161b24 url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238b93a3' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 0.7em center;
+            color: var(--text);
+            appearance: none;
+            cursor: pointer;
+            transition: border-color 0.15s;
+        }
+        select:hover, select:focus { border-color: var(--accent); outline: none; }
+        #cfg-status {
+            margin-left: auto;
+            font-size: 0.85em;
+            color: var(--ok);
         }
     </style>
 </head>
@@ -83,24 +159,28 @@
         <button id="mute" title="Mute camera audio">Mute</button>
     </header>
     <div id="player"></div>
+    <div id="status">connecting…</div>
     <div id="settings">
-        <label for="nightlight">Nachtlicht</label>
-        <select id="nightlight">
-            <option value="0">Aus</option>
-            <option value="1">Gelb</option>
-            <option value="2">Orange</option>
-            <option value="3">Rot</option>
-        </select>
-        <label for="nv">Nachtvision</label>
-        <select id="nv">
-            <option value="0">Auto</option>
-            <option value="1">An (IR)</option>
-            <option value="2">Aus</option>
-        </select>
+        <div class="field">
+            <label for="nightlight">Nachtlicht</label>
+            <select id="nightlight">
+                <option value="0">Aus</option>
+                <option value="1">Gelb</option>
+                <option value="2">Orange</option>
+                <option value="3">Rot</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="nv">Nachtvision</label>
+            <select id="nv">
+                <option value="0">Auto</option>
+                <option value="1">An (IR)</option>
+                <option value="2">Aus</option>
+            </select>
+        </div>
         <button id="lullaby" title="Lullaby abspielen / stoppen">Lullaby ▶</button>
         <span id="cfg-status"></span>
     </div>
-    <div id="status">connecting…</div>
 </main>
 <script type="module">
     import { VideoRTC } from './vendor/video-rtc.js';
@@ -129,12 +209,17 @@
     const talkBtn = document.getElementById('talk');
     const muteBtn = document.getElementById('mute');
 
+    function setStatus(text, cls) {
+        status.textContent = text;
+        status.className = cls || '';
+    }
+
     // VideoRTC has no built-in status event; poll the element state instead.
     setInterval(() => {
-        status.textContent =
-            player.pcState === 1 ? 'connected (webrtc)' :
-            player.wsState === 1 ? 'connected (signaling)' :
-            'connecting…';
+        if (player.pcState === 1) setStatus('connected (webrtc)', 'ok');
+        else if (player.wsState === 1) setStatus('connected (signaling)', 'ok');
+        else if (!status.textContent.startsWith('talk') && !status.textContent.startsWith('Fehler'))
+            setStatus('connecting…');
     }, 1000);
 
     let talking = false;
@@ -168,7 +253,7 @@
         talking = false;
         talkBtn.classList.remove('active');
         talkBtn.textContent = 'Talk';
-        status.textContent = 'talk stopped';
+        setStatus('talk stopped');
     }
 
     talkBtn.addEventListener('click', async () => {
@@ -180,7 +265,7 @@
             await startTalk();
             talkBtn.textContent = 'Stop talk';
         } catch (e) {
-            status.textContent = 'talk failed: ' + e.message;
+            setStatus('talk failed: ' + e.message, 'err');
             stopTalk();
         }
     });
@@ -200,11 +285,20 @@
     function sendCtrl(cmd) {
         clearTimeout(cfgTimer);
         cfgStatus.textContent = '…';
+        cfgStatus.style.color = '';
         fetch(RELAY + '/ctrl', { method: 'POST', body: cmd })
             .then((r) => {
-                cfgStatus.textContent = r.ok ? cmd + ' ✓' : 'Fehler ' + r.status;
+                if (r.ok) {
+                    cfgStatus.textContent = cmd + ' ✓';
+                } else {
+                    cfgStatus.textContent = 'Fehler ' + r.status;
+                    cfgStatus.style.color = 'var(--danger)';
+                }
             })
-            .catch(() => { cfgStatus.textContent = 'Relay nicht erreichbar'; });
+            .catch(() => {
+                cfgStatus.textContent = 'Relay nicht erreichbar';
+                cfgStatus.style.color = 'var(--danger)';
+            });
         cfgTimer = setTimeout(() => { cfgStatus.textContent = ''; }, 3000);
     }
 
