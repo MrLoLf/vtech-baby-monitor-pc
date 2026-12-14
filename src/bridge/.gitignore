@@ -1,0 +1,48 @@
+# Secrets and local configuration
+.env
+.env.*
+.camera.env
+.env.cloud-generated
+!.env.example
+*.key
+*.pem
+LICENSE_KEY.txt
+.cloud-state.json
+.cloud-state-*
+.vtech-secret-*
+*.cloud-state.json
+cloud-state*.json
+cloud-state/
+login-request*.txt
+secrets/
+
+# Proprietary/vendor artifacts
+*.apk
+*.xapk
+*.apks
+*.so
+*.aar
+*.dex
+*.vdex
+*.odex
+*.oat
+*.bin
+*.pcap
+*.pcapng
+*.mitm
+rootfs/
+bionic-rootfs*
+device_apk_libs/
+private-extract/
+
+# Built outputs
+bridge/vtech-vm901
+build/
+dist/
+
+# Local tooling
+.DS_Store
+.idea/
+.vscode/
+__pycache__/
+*.pyc

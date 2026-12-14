@@ -1,0 +1,68 @@
+# Protocol Notes (reverse engineered)
+
+Personal research notes for the VTech RM2751 / Baby Pro ecosystem.
+Everything here was derived from the vendor app running against our own
+device on our own network.
+
+## Transport
+
+- The camera is only reachable through VTech's **TUTK** (Realtek-based)
+  cloud/P2P stack. The handset and app never talk LAN-direct; the PC is on
+  a different subnet than the camera's private 192.168.30.x AP, so relay
+  mode is mandatory.
+- Session: TUTK connect (UID + authkey) → X25519 key agreement → IOTC
+  channels. AV media rides on IOTC service channels.
+- The legacy 2022 SDK (`com.cams.vtech.mvb` APK, unpacked libs) is the set
+  that actually works; the newer DexGuard-packed libs from the current APK
+  cannot even be `dlopen`ed, and their connect struct differs (0x98 vs
+  20-byte legacy layout — the bridge retries with the legacy layout on
+  `-46`).
+
+## Video / audio downlink
+
+- Camera dials the AV serv channel with `uid=""` and an **empty** password
+  (supplying the device password causes `-20011` timeouts).
+- NULL callbacks are rejected (`-20041`); 8 native callbacks must be
+  registered (bypassed with `VTECH_TALK_NOAUTH=1`).
+- Frames arrive H.264 + G.711µ; the bridge decrypts and muxes MPEG-TS.
+
+## Talk uplink (browser mic → camera speaker)
+
+Sequence that works (matches the Baby Pro app):
+
+1. Open a **fresh IOTC channel** for talk.
+2. Send **IOCtrl `0x350` (SPEAKERSTART)** exactly **once**, with a free
+   channel index — a second `0x350` breaks the session.
+3. `avServStartEx(ch=1)` → returns 1.
+4. Push encoded mic frames: `avSendAudioData(servIndex, ...)`.
+
+Audio format:
+
+- Codec negotiated by the camera (0x32b answered codec=138; bridge
+  defaults `VTECH_TALK_CODEC=141`), 8 kHz mono.
+- Encoder: `AUDIO_ENC_*` from `libMediaConvert.so` —
+  `AUDIO_ENC_Init(codec, rate, ch, mode)` returns the handle directly;
+  `AUDIO_ENC_Encode(handle, in, in_len, out)` is 4-arg (verified via
+  disassembly). Frames: 20 ms / 160 B, A-law.
+- SFrameInfo: 16-byte header, layout matches the app. Uplink is
+  unencrypted.
+- On `rc=-20006` the session needs `serv_reset(idx, 1, 30)` recovery.
+
+## Camera control IOCTRs
+
+| IOCtrl | Payload | Effect |
+|---|---|---|
+| `0x7a2` | 0–3 | night light off / yellow / orange / red |
+| `0x715` | 0/1/2 | night vision auto / IR on / off |
+| `0x735` | 0–9 | play lullaby track |
+| `0x735` | stop | stop lullaby (sent automatically after handshake so a handset- or timer-started lullaby is killed) |
+| `0x32b` | – | codec query (camera answered 138) |
+
+## Tooling used
+
+- `readelf --use-dynamic` + custom symbol/disasm helpers for the legacy
+  section-header-less ELF libs.
+- Reference opcode docs: kasoo-vtech LAN kit (`0x7a2`, `0x735`, `0x715`,
+  `talkback()` frame flags).
+- Speaker sanity check: IOCtrl melody playback (temporary test feature,
+  since removed).

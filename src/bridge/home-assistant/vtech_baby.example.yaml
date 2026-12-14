@@ -1,0 +1,7 @@
+# Example only. Prefer your existing go2rtc/Frigate integration when available.
+ffmpeg:
+
+camera:
+  - platform: ffmpeg
+    name: "VTech Baby Monitor"
+    input: rtsp://BRIDGE_HOST:8554/vtech_baby

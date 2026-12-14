@@ -1,0 +1,17 @@
+[Unit]
+Description=VTech baby-monitor talk relay (browser mic -> bridge fifo)
+After=network.target
+
+[Service]
+Environment=TALK_DIR=%h/baby-monitor-pc/talk
+ExecStart=/usr/bin/python3 %h/baby-monitor-pc/src/relay/talk-relay.py 8091
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+# Home must stay writable: the relay writes mic PCM into the talk fifos
+# under ~/baby-monitor-pc/talk/ (bind-mounted into the bridge container).
+ProtectHome=no
+
+[Install]
+WantedBy=default.target

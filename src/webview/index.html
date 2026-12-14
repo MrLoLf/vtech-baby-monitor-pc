@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>VTech Baby Monitor</title>
+    <style>
+        html, body {
+            height: 100%;
+            margin: 0;
+            background: #111;
+            color: #eee;
+            font-family: system-ui, sans-serif;
+        }
+        main {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            max-width: 1280px;
+            margin: 0 auto;
+        }
+        header {
+            display: flex;
+            align-items: center;
+            gap: 1em;
+            padding: 0.6em 1em;
+        }
+        header h1 {
+            font-size: 1.1em;
+            margin: 0;
+            flex: 1;
+        }
+        button {
+            font: inherit;
+            padding: 0.5em 1.2em;
+            border: 1px solid #555;
+            border-radius: 6px;
+            background: #222;
+            color: #eee;
+            cursor: pointer;
+        }
+        button.active {
+            background: #b32;
+            border-color: #b32;
+        }
+        #player {
+            flex: 1;
+            min-height: 0;
+            background: #000;
+        }
+        #status {
+            padding: 0.4em 1em;
+            font-size: 0.85em;
+            color: #888;
+        }
+        #settings {
+            display: flex;
+            align-items: center;
+            gap: 0.6em;
+            flex-wrap: wrap;
+            padding: 0.5em 1em;
+            border-top: 1px solid #333;
+            font-size: 0.9em;
+        }
+        #settings label {
+            color: #888;
+        }
+        select {
+            font: inherit;
+            padding: 0.35em 0.6em;
+            border: 1px solid #555;
+            border-radius: 6px;
+            background: #222;
+            color: #eee;
+        }
+    </style>
+</head>
+<body>
+<main>
+    <header>
+        <h1>VTech RM2751</h1>
+        <button id="talk" title="Toggle two-way talk">Talk</button>
+        <button id="mute" title="Mute camera audio">Mute</button>
+    </header>
+    <div id="player"></div>
+    <div id="settings">
+        <label for="nightlight">Nachtlicht</label>
+        <select id="nightlight">
+            <option value="0">Aus</option>
+            <option value="1">Gelb</option>
+            <option value="2">Orange</option>
+            <option value="3">Rot</option>
+        </select>
+        <label for="nv">Nachtvision</label>
+        <select id="nv">
+            <option value="0">Auto</option>
+            <option value="1">An (IR)</option>
+            <option value="2">Aus</option>
+        </select>
+        <button id="lullaby" title="Lullaby abspielen / stoppen">Lullaby ▶</button>
+        <span id="cfg-status"></span>
+    </div>
+    <div id="status">connecting…</div>
+</main>
+<script type="module" src="./vendor/video-rtc.js"></script>
+<script type="module">
+    const GO2RTC = 'http://localhost:1984';
+    const STREAM = 'vtech_baby';
+
+    const player = new VideoRTC();
+    player.mode = 'webrtc,mse';
+    player.media = 'video,audio';
+    player.background = true;
+    player.pcConfig = {
+        bundlePolicy: 'max-bundle',
+        iceServers: [],
+        sdpSemantics: 'unified-plan',
+    };
+    player.src = GO2RTC + '/api/ws?src=' + encodeURIComponent(STREAM);
+    document.getElementById('player').appendChild(player);
+    player.play();
+
+    const status = document.getElementById('status');
+    const talkBtn = document.getElementById('talk');
+    const muteBtn = document.getElementById('mute');
+
+    // VideoRTC has no built-in status event; poll the element state instead.
+    setInterval(() => {
+        status.textContent =
+            player.pcState === 1 ? 'connected (webrtc)' :
+            player.wsState === 1 ? 'connected (signaling)' :
+            'connecting…';
+    }, 1000);
+
+    let talking = false;
+    const RELAY = 'http://127.0.0.1:8091';
+    let talkStream = null, talkCtx = null, talkNode = null, talkSrc = null;
+
+    async function startTalk() {
+        talkStream = await navigator.mediaDevices.getUserMedia({
+            audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+        });
+        await fetch(RELAY + '/start', { method: 'POST' });
+        talkCtx = new AudioContext();
+        await talkCtx.audioWorklet.addModule('./talk-worklet.js');
+        talkSrc = talkCtx.createMediaStreamSource(talkStream);
+        talkNode = new AudioWorkletNode(talkCtx, 'talk-processor');
+        talkNode.port.onmessage = (e) => {
+            fetch(RELAY + '/pcm', { method: 'POST', body: e.data })
+                .then((r) => { if (r.status === 503) throw new Error('no session'); })
+                .catch(() => stopTalk()); // bridge session gone -> tear down UI
+        };
+        talkSrc.connect(talkNode);
+    }
+
+    function stopTalk() {
+        try { talkSrc && talkSrc.disconnect(); } catch {}
+        try { talkNode && talkNode.disconnect(); } catch {}
+        try { talkCtx && talkCtx.close(); } catch {}
+        try { talkStream && talkStream.getTracks().forEach((t) => t.stop()); } catch {}
+        talkStream = talkCtx = talkNode = talkSrc = null;
+        fetch(RELAY + '/stop', { method: 'POST' }).catch(() => {});
+        talking = false;
+        talkBtn.classList.remove('active');
+        talkBtn.textContent = 'Talk';
+        status.textContent = 'talk stopped';
+    }
+
+    talkBtn.addEventListener('click', async () => {
+        if (talking) { stopTalk(); return; }
+        talking = true;
+        talkBtn.classList.add('active');
+        talkBtn.textContent = '…';
+        try {
+            await startTalk();
+            talkBtn.textContent = 'Stop talk';
+        } catch (e) {
+            status.textContent = 'talk failed: ' + e.message;
+            stopTalk();
+        }
+    });
+
+    let muted = false;
+    muteBtn.addEventListener('click', () => {
+        muted = !muted;
+        muteBtn.classList.toggle('active', muted);
+        muteBtn.textContent = muted ? 'Unmute' : 'Mute';
+        if (player.video) player.video.muted = muted;
+    });
+
+    // --- camera settings (night light / night vision / lullaby) ----------
+    const cfgStatus = document.getElementById('cfg-status');
+    let cfgTimer = null;
+
+    function sendCtrl(cmd) {
+        clearTimeout(cfgTimer);
+        cfgStatus.textContent = '…';
+        fetch(RELAY + '/ctrl', { method: 'POST', body: cmd })
+            .then((r) => {
+                cfgStatus.textContent = r.ok ? cmd + ' ✓' : 'Fehler ' + r.status;
+            })
+            .catch(() => { cfgStatus.textContent = 'Relay nicht erreichbar'; });
+        cfgTimer = setTimeout(() => { cfgStatus.textContent = ''; }, 3000);
+    }
+
+    document.getElementById('nightlight').addEventListener('change',
+        (e) => sendCtrl('night ' + e.target.value));
+    document.getElementById('nv').addEventListener('change',
+        (e) => sendCtrl('nv ' + e.target.value));
+
+    const lullBtn = document.getElementById('lullaby');
+    let lullPlaying = false;
+    lullBtn.addEventListener('click', () => {
+        lullPlaying = !lullPlaying;
+        lullBtn.classList.toggle('active', lullPlaying);
+        lullBtn.textContent = lullPlaying ? 'Lullaby ■' : 'Lullaby ▶';
+        sendCtrl(lullPlaying ? 'lullaby 0' : 'lullabystop');
+    });
+</script>
+</body>
+</html>

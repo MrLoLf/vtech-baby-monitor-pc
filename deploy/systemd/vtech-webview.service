@@ -1,0 +1,16 @@
+[Unit]
+Description=VTech baby-monitor webview (static, loopback only)
+After=network.target
+
+[Service]
+WorkingDirectory=%h/baby-monitor-pc/src/webview
+ExecStart=/usr/bin/python3 -m http.server 8090 --bind 127.0.0.1
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

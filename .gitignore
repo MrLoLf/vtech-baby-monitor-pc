@@ -1,0 +1,19 @@
+# --- secrets & local state (never commit) ---
+.env
+private/
+talk/
+
+# --- build inputs & artifacts ---
+bionic-rootfs/
+src/bridge/bridge/vtech-vm901
+src/bridge/bridge/docker/rootfs/
+src/bridge/device_apk_libs/
+
+# --- local-only archives / reference material ---
+archive/
+
+# --- misc ---
+__pycache__/
+*.pyc
+*.img
+*.xapk
