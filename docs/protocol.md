@@ -116,6 +116,18 @@ motion/sound/temp events (opt-in bell button). Automations
 (`src/relay/automations.py`) use the same events plus plain time rules
 (`automations/rules.json`, example in `rules.example.json`).
 
+Music through the camera speaker: the only writable audio path is the talk
+uplink, so the relay embeds a `MusicPlayer` — `POST /music/start` with
+`{"url": …}` (decoded via `yt-dlp | ffmpeg`) or `{"file": …}` (ffmpeg),
+`POST /music/upload?name=…` stores files into `data/music/`, `POST
+/music/stop` and `GET /music/status` control/query it. The player opens its
+own talk session, pumps s16le 8 kHz mono into the talk-pcm fifo at realtime
+pace and gives up after ~3 s without a fifo reader. While it is active the
+relay rejects mic `/pcm` and `/start`/`/stop` with 409 so mic and music
+cannot interleave; the webview disables Talk accordingly. Quality is
+telephone-grade (8 kHz mono) and YouTube extraction is a grey area
+regarding ToS — local files give the best results.
+
 ## Tooling used
 
 - `readelf --use-dynamic` + custom symbol/disasm helpers for the legacy

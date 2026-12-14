@@ -73,6 +73,9 @@ Webview-Polling):
 - [ ] `record.sh` / `snapshot.sh` gegen den echten RTSP-Export
 - [ ] Eigene Lullaby-Datei via `scripts/lullaby-file.py` (Lautsprecher!)
 - [ ] Automations-Zeitregel (z. B. Nachtlicht an/aus zu Stunde)
+- [ ] Musik-Panel live: lokale Datei → Kamera-Lautsprecher (Webview oder
+  `/music/start`), danach YouTube-URL via yt-dlp (ToS-Grenze, Nutzer
+  entscheidet)
 
 ## Optional danach
 

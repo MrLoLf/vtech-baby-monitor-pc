@@ -35,8 +35,9 @@ your own machine; no third-party cloud services besides VTech's own
 - 📈 **Telemetry** — temperature/sensor history as a chart in the webview,
   JSONL log, optional MQTT publishing; 🔁 **automations** (scheduled +
   event-based rules) in `automations/rules.json`
-- 🎵 **Custom lullabies** — play your own audio files through the camera
-  speaker (`scripts/lullaby-file.py`)
+- 🎵 **Custom lullabies & music** — play your own audio files or a YouTube
+  URL through the camera speaker (webview panel or `scripts/lullaby-file.py`;
+  8 kHz mono uplink — Spotify/Amazon don't work due to DRM)
 - 🌙 **Sleep analysis** — multi-person motion tracking over recordings with
   a nightly HTML report (`src/analysis/sleep_analysis.py`)
 - 🏠 **Home Assistant** — standard RTSP camera + MQTT sensors, no custom

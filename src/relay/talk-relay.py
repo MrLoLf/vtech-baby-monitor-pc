@@ -5,9 +5,17 @@ Endpoints (POST, CORS-open for the webview on :8090):
   /start  write "start\n" to talk-ctrl fifo (bridge spawns talk session)
   /stop   write "stop\n"  to talk-ctrl fifo
   /ctrl   body = whitelisted settings command, forwarded to talk-ctrl fifo
-  /pcm    raw s16le 8 kHz mono body -> talk-pcm fifo (503 if no reader)
+  /pcm    raw s16le 8 kHz mono body -> talk-pcm fifo (503 if no reader;
+          409 while the music player is active)
+  /music/start  JSON {"url": "<youtube url>"} or {"file": "<path|name>"}:
+                opens a talk session itself, decodes (yt-dlp/ffmpeg) and
+                pumps s16le 8 kHz mono into the talk-pcm fifo at realtime
+  /music/stop   stop the music player (closes the talk session it opened)
+  /music/upload?name=X  raw file body -> saved into data/music/ (for later
+                /music/start {"file": "X"})
 GET endpoints:
   /health              liveness probe
+  /music/status        {"playing": bool, "source": str, "position_s": float}
   /telemetry?limit=N   last N telemetry samples (JSON array, from the
                        telemetry collector's JSONL file)
   /events?limit=N      last N detection events (JSON object {total, events},
@@ -20,7 +28,11 @@ container by run-bridge.sh).
 import json
 import os
 import re
+import shlex
+import shutil
+import subprocess
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -33,6 +45,7 @@ PCM = os.path.join(TALK_DIR, "talk-pcm")
 DATA_DIR = os.environ.get("VTECH_DATA_DIR", os.path.join(ROOT, "data"))
 TELEM_PATH = os.path.join(DATA_DIR, "telemetry", "telemetry.jsonl")
 EVENTS_PATH = os.path.join(DATA_DIR, "events.jsonl")
+MUSIC_DIR = os.path.join(DATA_DIR, "music")
 
 # Whitelist of ctrl-fifo commands the web UI may send (loopback only, but
 # keep it strict: only these patterns reach the bridge fifo).
@@ -73,6 +86,150 @@ def write_ctrl(cmd: str) -> None:
         os.close(fd)
 
 
+class MusicPlayer:
+    """Stream music through the camera speaker via the talk uplink.
+
+    The only writable audio path on the camera is the two-way talk uplink
+    (s16le 8 kHz mono). This player decodes a source (YouTube URL via
+    yt-dlp, or an uploaded file via ffmpeg) and pumps the PCM into the
+    talk-pcm fifo at realtime pace, inside a talk session it opens itself.
+    One job at a time; while active, mic /pcm writes are rejected so the
+    two sources cannot interleave.
+    """
+
+    CHUNK_SECONDS = 0.2          # 3200 bytes of s16le 8 kHz per fifo write
+    MISS_LIMIT = 15              # ~3 s without a fifo reader -> give up
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.proc = None
+        self.thread = None
+        self.stop_evt = None
+        self.source = ""
+        self.written = 0
+        self.playing = False
+
+    def active(self) -> bool:
+        with self.lock:
+            return self.proc is not None
+
+    def status(self) -> dict:
+        with self.lock:
+            if self.proc is None:
+                return {"playing": False, "source": ""}
+            # NB: the decoder process may exit early (it decodes faster than
+            # realtime); "playing" tracks the pump lifecycle, not the proc.
+            return {"playing": self.playing,
+                    "source": self.source,
+                    "position_s": round(self.written / 16000.0, 1)}
+
+    def _decoder_cmd(self, url=None, file=None):
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            raise RuntimeError("ffmpeg not found")
+        if url is not None:
+            ytdlp = shutil.which("yt-dlp")
+            if not ytdlp:
+                raise RuntimeError("yt-dlp not found")
+            # yt-dlp writes the audio stream to stdout; ffmpeg decodes it
+            # to raw s16le 8 kHz mono for the talk uplink.
+            return ["sh", "-c",
+                    f"{shlex.quote(ytdlp)} -q --no-playlist -o - "
+                    f"{shlex.quote(url)}"
+                    f" | {shlex.quote(ffmpeg)} -hide_banner -loglevel error "
+                    f"-i - -f s16le -ar 8000 -ac 1 -"]
+        return [ffmpeg, "-hide_banner", "-loglevel", "error",
+                "-i", file, "-f", "s16le", "-ar", "8000", "-ac", "1", "-"]
+
+    def play(self, url=None, file=None) -> None:
+        with self.lock:
+            if self.proc is not None:
+                raise RuntimeError("music already playing - stop it first")
+            cmd = self._decoder_cmd(url, file)
+            # Open the talk session FIRST: raises OSError (-> 503) when the
+            # bridge/camera is offline, before anything is spawned.
+            write_ctrl("start")
+            self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL)
+            self.stop_evt = threading.Event()
+            self.source = url or file
+            self.written = 0
+            self.playing = True
+            self.thread = threading.Thread(target=self._pump, daemon=True)
+            self.thread.start()
+
+    def stop(self) -> bool:
+        with self.lock:
+            if self.proc is None:
+                return False
+            evt, proc = self.stop_evt, self.proc
+        evt.set()
+        try:
+            proc.kill()  # unblocks the pump's read()
+        except OSError:
+            pass
+        return True
+
+    def _write_pcm(self, buf) -> bool:
+        try:
+            fd = os.open(PCM, os.O_WRONLY | os.O_NONBLOCK)
+            try:
+                os.write(fd, buf)
+                return True
+            finally:
+                os.close(fd)
+        except OSError:
+            return False
+
+    def _pump(self):
+        proc, evt = self.proc, self.stop_evt
+        chunk = int(8000 * 2 * self.CHUNK_SECONDS)
+        misses = 0
+        try:
+            while not evt.is_set():
+                buf = proc.stdout.read(chunk)
+                if not buf:
+                    break  # decoder done (EOF) or killed
+                if self._write_pcm(buf):
+                    misses = 0
+                    self.written += len(buf)
+                else:
+                    misses += 1
+                    if misses >= self.MISS_LIMIT:
+                        break  # talk session gone
+                evt.wait(self.CHUNK_SECONDS)  # realtime pacing
+        except (OSError, ValueError):
+            pass
+        finally:
+            self._cleanup()
+
+    def _cleanup(self):
+        with self.lock:
+            proc = self.proc
+            self.proc = None
+            self.thread = None
+            self.stop_evt = None
+            self.playing = False
+        if proc is not None:
+            try:
+                proc.stdout.close()
+            except OSError:
+                pass
+            try:
+                proc.kill()
+                proc.wait(timeout=2)
+            except Exception:
+                pass
+        # Close the talk session this job opened (no-op if already gone).
+        try:
+            write_ctrl("stop")
+        except OSError:
+            pass
+
+
+MUSIC = MusicPlayer()
+
+
 class Handler(BaseHTTPRequestHandler):
     def _cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -98,6 +255,9 @@ class Handler(BaseHTTPRequestHandler):
                 except FileNotFoundError:
                     lines = []
                 body = ("[" + ",".join(l.strip() for l in lines[-limit:]) + "]").encode()
+                self._reply(200, body, "application/json")
+            elif u.path == "/music/status":
+                body = json.dumps(MUSIC.status()).encode()
                 self._reply(200, body, "application/json")
             elif u.path == "/events":
                 qs = parse_qs(u.query)
@@ -130,11 +290,53 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         try:
             if path == "/start":
+                if MUSIC.active():
+                    self._reply(409, b"music playing")
+                    return
                 write_ctrl("start")
                 self._reply(200, b"ok")
             elif path == "/stop":
+                if MUSIC.active():
+                    self._reply(409, b"music playing - use /music/stop")
+                    return
                 write_ctrl("stop")
                 self._reply(200, b"ok")
+            elif path == "/music/start":
+                n = int(self.headers.get("Content-Length", 0))
+                try:
+                    req = json.loads(self.rfile.read(n).decode()) if n else {}
+                except ValueError:
+                    self._reply(400, b"invalid json")
+                    return
+                url = str(req.get("url") or "").strip()
+                fname = str(req.get("file") or "").strip()
+                if bool(url) == bool(fname):
+                    self._reply(400, b"need exactly one of url/file")
+                    return
+                if url:
+                    if not re.match(r"^https?://", url, re.I):
+                        self._reply(400, b"url must be http(s)")
+                        return
+                else:
+                    # Bare names resolve inside MUSIC_DIR, absolute paths
+                    # must exist; never follow anything else.
+                    cand = fname if os.path.isabs(fname) else os.path.join(MUSIC_DIR, fname)
+                    cand = os.path.normpath(cand)
+                    if not os.path.isfile(cand):
+                        self._reply(404, b"file not found")
+                        return
+                    fname = cand
+                try:
+                    MUSIC.play(url=url or None, file=fname or None)
+                except RuntimeError as e:
+                    self._reply(409, str(e).encode())
+                    return
+                self._reply(200, b"ok")
+            elif path == "/music/stop":
+                MUSIC.stop()
+                self._reply(200, b"ok")
+            elif path == "/music/upload":
+                self._music_upload()
             elif path == "/ctrl":
                 n = int(self.headers.get("Content-Length", 0))
                 body = self.rfile.read(n).decode().strip() if n else ""
@@ -144,6 +346,9 @@ class Handler(BaseHTTPRequestHandler):
                 write_ctrl(body)
                 self._reply(200, b"ok")
             elif path == "/pcm":
+                if MUSIC.active():
+                    self._reply(409, b"music playing")
+                    return
                 n = int(self.headers.get("Content-Length", 0))
                 body = self.rfile.read(n) if n else b""
                 # O_NONBLOCK: fail fast with 503 when no talk session is
@@ -158,6 +363,33 @@ class Handler(BaseHTTPRequestHandler):
                 self._reply(404, b"not found")
         except OSError as e:
             self._reply(503, str(e).encode())
+
+    def _music_upload(self):
+        qs = parse_qs(urlparse(self.path).query)
+        name = os.path.basename(qs.get("name", ["upload"])[0]).strip()
+        # Keep it boring: word chars, dots, dashes, spaces + audio extension.
+        if not re.match(r"^[\w .()-]+\.(mp3|m4a|aac|ogg|opus|oga|wav|flac|webm)$",
+                        name, re.I):
+            self._reply(400, b"bad file name")
+            return
+        os.makedirs(MUSIC_DIR, exist_ok=True)
+        dest = os.path.join(MUSIC_DIR, name)
+        limit = 300 * 1024 * 1024
+        remaining = int(self.headers.get("Content-Length", 0))
+        if remaining <= 0 or remaining > limit:
+            self._reply(400, b"bad content length")
+            return
+        with open(dest, "wb") as f:
+            while remaining > 0:
+                chunk = self.rfile.read(min(65536, remaining))
+                if not chunk:
+                    break
+                f.write(chunk)
+                remaining -= len(chunk)
+        if remaining > 0:
+            self._reply(400, b"upload truncated")
+            return
+        self._reply(200, f"saved {name}".encode())
 
     def _reply(self, code: int, body: bytes, ctype: str = "text/plain"):
         self.send_response(code)

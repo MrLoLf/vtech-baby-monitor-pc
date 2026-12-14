@@ -461,6 +461,31 @@
             </div>
         </details>
     </div>
+
+    <!-- Music: stream a YouTube URL or a local audio file through the camera
+         speaker via the talk uplink (relay /music/*). -->
+    <div class="settings" id="music-panel">
+        <details>
+            <summary style="cursor: pointer; color: var(--text-dim); font-size: 13px;">
+                Musik über Kamera-Lautsprecher
+            </summary>
+            <div style="margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                <input type="text" id="music-url" placeholder="YouTube-URL …"
+                       style="flex: 1; min-width: 220px; font: inherit; padding: 0.35em 0.6em;
+                              border: 1px solid var(--panel-border); border-radius: 10px;
+                              background: #151a24; color: var(--text);">
+                <button id="music-play-url" title="YouTube-URL über den Kamera-Lautsprecher abspielen">Abspielen</button>
+                <input type="file" id="music-file" accept=".mp3,.m4a,.aac,.ogg,.opus,.oga,.wav,.flac,.webm" style="display:none">
+                <button id="music-upload" title="Audiodatei hochladen und abspielen">Datei …</button>
+                <button id="music-stop" title="Musik stoppen" disabled>Stopp</button>
+                <span id="music-status" style="color: var(--text-dim); font-size: 12px;"></span>
+            </div>
+            <div style="color: var(--text-dim); font-size: 11px; margin-top: 6px;">
+                8-kHz-Mono-Uplink (Telefonqualität). Spotify/Amazon gehen nicht (DRM) —
+                YouTube via yt-dlp oder lokale Datei.
+            </div>
+        </details>
+    </div>
 </main>
 <script type="module">
     import { VideoRTC } from './vendor/video-rtc.js';
@@ -623,6 +648,10 @@
 
     talkBtn.addEventListener('click', async () => {
         if (talking) { stopTalk(); return; }
+        if (musicPlaying) {
+            setStatus('Musik läuft – erst Stopp drücken', 'err');
+            return;
+        }
         talking = true;
         talkBtn.classList.add('active');
         talkBtn.querySelector('.lbl').textContent = '…';
@@ -642,6 +671,81 @@
         muteBtn.querySelector('.lbl').textContent = muted ? 'Unmute' : 'Mute';
         if (player.video) player.video.muted = muted;
     });
+
+    // --- music via camera speaker (relay /music/*) ------------------------
+    // Decoding happens server-side (yt-dlp / ffmpeg); the relay opens its
+    // own talk session and pumps s16le 8 kHz mono into the uplink. While
+    // music plays, the relay rejects mic /pcm and /start//stop (409).
+    const musicUrl = document.getElementById('music-url');
+    const musicFile = document.getElementById('music-file');
+    const musicStatus = document.getElementById('music-status');
+    const musicStopBtn = document.getElementById('music-stop');
+    let musicPlaying = false;
+
+    function reflectMusic(st) {
+        musicPlaying = !!(st && st.playing);
+        musicStopBtn.disabled = !musicPlaying;
+        musicStatus.textContent = musicPlaying
+            ? 'läuft: ' + (st.source || '') + ' (' + (st.position_s ?? 0) + 's)'
+            : '';
+        talkBtn.style.opacity = musicPlaying ? '0.4' : '';
+        talkBtn.title = musicPlaying
+            ? 'Musik läuft – Talk erst nach dem Stopp'
+            : 'Toggle two-way talk';
+    }
+
+    async function musicPost(path, opts) {
+        try {
+            const r = await fetch(RELAY + path, opts);
+            if (!r.ok) {
+                const t = await r.text().catch(() => '');
+                musicStatus.textContent = 'Fehler ' + r.status + (t ? ': ' + t : '');
+            }
+            return r.ok;
+        } catch {
+            musicStatus.textContent = 'Relay nicht erreichbar';
+            return false;
+        }
+    }
+
+    document.getElementById('music-play-url').addEventListener('click', async () => {
+        const url = musicUrl.value.trim();
+        if (!url) { musicStatus.textContent = 'URL fehlt'; return; }
+        musicStatus.textContent = 'starte … (Download kann dauern)';
+        await musicPost('/music/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url }),
+        });
+    });
+
+    document.getElementById('music-upload').addEventListener('click', () => musicFile.click());
+    musicFile.addEventListener('change', async () => {
+        const f = musicFile.files && musicFile.files[0];
+        if (!f) return;
+        musicStatus.textContent = 'upload …';
+        const ok = await musicPost('/music/upload?name=' + encodeURIComponent(f.name), {
+            method: 'POST', body: f,
+        });
+        musicFile.value = '';
+        if (ok) await musicPost('/music/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ file: f.name }),
+        });
+    });
+
+    musicStopBtn.addEventListener('click', () => musicPost('/music/stop', { method: 'POST' }));
+
+    async function pollMusic() {
+        try {
+            const r = await fetch(RELAY + '/music/status');
+            if (!r.ok) return;
+            reflectMusic(await r.json());
+        } catch { /* relay offline */ }
+    }
+    pollMusic();
+    setInterval(pollMusic, 3000);
 
     // --- camera settings (night light / night vision / lullaby) ----------
     const cfgStatus = document.getElementById('cfg-status');
