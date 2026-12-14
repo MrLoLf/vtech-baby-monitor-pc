@@ -12,6 +12,7 @@
 #include <link.h>
 #include <poll.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -160,6 +161,7 @@ static void *xdlopen(const char *path) {
 }
 
 static int find_lib_base_cb(struct dl_phdr_info *info, size_t sz, void *arg) {
+  (void)sz; /* fixed by the dl_iterate_phdr ABI */
   void **out = arg;
   const char *needle = (const char *)out[1];
   if (info->dlpi_name && strstr(info->dlpi_name, needle)) {
@@ -825,7 +827,7 @@ static int handle_raw_probe(talk_ctx_t *ctx, const char *line) {
     }
     pl[i] = (uint8_t)bv;
   }
-  int rc = ctx->send_ioctl(ctx->av, (uint32_t)op, pl, (int)hl / 2);
+  int rc = ctx->send_ioctl(ctx->av, (uint32_t)op, (const char *)pl, (int)hl / 2);
   LOG("talk: ctrl 'raw 0x%lx %s' - IOCtrl = %d", op, hexpl, rc);
   uint32_t expect = (uint32_t)op + 1;
   char ibuf[IOCTLQ_PAYLOAD_MAX];
@@ -856,28 +858,28 @@ static int handle_setting_cmd(talk_ctx_t *ctx, const char *line) {
   if (sscanf(line, "night %d", &v) == 1 && v >= 0 && v <= 3) {
     memset(p, 0, sizeof(p));
     p[0] = (uint8_t)v;
-    int rc = ctx->send_ioctl(ctx->av, 0x7a2, p, 1);
+    int rc = ctx->send_ioctl(ctx->av, 0x7a2, (const char *)p, 1);
     LOG("talk: ctrl '%s' - IOCtrl(0x7a2 night=%d) = %d", line, v, rc);
     return 1;
   }
   if (sscanf(line, "lullaby %d", &v) == 1 && v >= -1 && v <= 9) {
     memset(p, 0, sizeof(p));
     *(int32_t *)(p + 4) = v;
-    int rc = ctx->send_ioctl(ctx->av, 0x735, p, 8);
+    int rc = ctx->send_ioctl(ctx->av, 0x735, (const char *)p, 8);
     LOG("talk: ctrl '%s' - IOCtrl(0x735 lullaby=%d) = %d", line, v, rc);
     return 1;
   }
   if (strcmp(line, "lullabystop") == 0) {
     memset(p, 0, sizeof(p));
     *(int32_t *)(p + 4) = -1;
-    int rc = ctx->send_ioctl(ctx->av, 0x735, p, 8);
+    int rc = ctx->send_ioctl(ctx->av, 0x735, (const char *)p, 8);
     LOG("talk: ctrl 'lullabystop' - IOCtrl(0x735 stop) = %d", rc);
     return 1;
   }
   if (sscanf(line, "nv %d", &v) == 1 && v >= 0 && v <= 2) {
     memset(p, 0, sizeof(p));
     *(int32_t *)(p + 4) = v;
-    int rc = ctx->send_ioctl(ctx->av, 0x715, p, 8);
+    int rc = ctx->send_ioctl(ctx->av, 0x715, (const char *)p, 8);
     LOG("talk: ctrl '%s' - IOCtrl(0x715 daynight=%d) = %d", line, v, rc);
     return 1;
   }
@@ -892,14 +894,14 @@ static int handle_setting_cmd(talk_ctx_t *ctx, const char *line) {
     p[1] = (uint8_t)r;
     p[2] = (uint8_t)g;
     p[3] = (uint8_t)b;
-    int rc = ctx->send_ioctl(ctx->av, 0x7d4, p, 8);
+    int rc = ctx->send_ioctl(ctx->av, 0x7d4, (const char *)p, 8);
     LOG("talk: ctrl '%s' - IOCtrl(0x7d4 rgb) = %d", line, rc);
     return 1;
   }
   if (sscanf(line, "nlnew %d", &v) == 1 && (v == 0 || v == 1)) {
     memset(p, 0, sizeof(p));
     p[0] = (uint8_t)v;
-    int rc = ctx->send_ioctl(ctx->av, 0x7d4, p, 8);
+    int rc = ctx->send_ioctl(ctx->av, 0x7d4, (const char *)p, 8);
     LOG("talk: ctrl '%s' - IOCtrl(0x7d4 new-light %s) = %d", line,
         v ? "on" : "off", rc);
     return 1;
@@ -911,7 +913,7 @@ static int handle_setting_cmd(talk_ctx_t *ctx, const char *line) {
       memset(p, 0, sizeof(p));
       p[0] = (uint8_t)(custom ? 1 : 0);
       p[1] = (uint8_t)level;
-      int rc = ctx->send_ioctl(ctx->av, 0x7c8, p, 2);
+      int rc = ctx->send_ioctl(ctx->av, 0x7c8, (const char *)p, 2);
       LOG("talk: ctrl '%s' - IOCtrl(0x7c8 brightness) = %d", line, rc);
       return 1;
     }
@@ -921,7 +923,7 @@ static int handle_setting_cmd(talk_ctx_t *ctx, const char *line) {
       memset(p, 0, sizeof(p));
       p[0] = (uint8_t)(en ? 1 : 0);
       p[1] = (uint8_t)mins;
-      int rc = ctx->send_ioctl(ctx->av, 0x7cc, p, 2);
+      int rc = ctx->send_ioctl(ctx->av, 0x7cc, (const char *)p, 2);
       LOG("talk: ctrl '%s' - IOCtrl(0x7cc timer) = %d", line, rc);
       return 1;
     }
@@ -1102,22 +1104,30 @@ static void talk_session(talk_ctx_t *ctx, int cfd) {
    * blocks inside avServStartEx. */
   if (listen_first) {
     speaker_args_t *sa = malloc(sizeof(*sa));
-    sa->ctx = ctx;
-    sa->ch = free_ch;
-    const char *dm = getenv("VTECH_TALK_SPEAKER_DELAY_MS");
-    sa->delay_ms = dm ? atoi(dm) : 100;
-    pthread_t th;
-    if (pthread_create(&th, NULL, speaker_start_fn, sa) == 0) {
-      pthread_detach(th);
-      LOG("talk: listen_first - SPEAKERSTART(ch=%d) scheduled in %d ms",
-          free_ch, sa->delay_ms);
+    if (sa) {
+      sa->ctx = ctx;
+      sa->ch = free_ch;
+      const char *dm = getenv("VTECH_TALK_SPEAKER_DELAY_MS");
+      sa->delay_ms = dm ? atoi(dm) : 100;
+      pthread_t th;
+      if (pthread_create(&th, NULL, speaker_start_fn, sa) == 0) {
+        pthread_detach(th);
+        LOG("talk: listen_first - SPEAKERSTART(ch=%d) scheduled in %d ms",
+            free_ch, sa->delay_ms);
+      } else {
+        LOG("talk: listen_first - pthread_create failed, fallback order");
+        char payload[8] = {0};
+        *(uint32_t *)payload = (uint32_t)free_ch;
+        rc = ctx->send_ioctl(ctx->av, 0x350, payload, 8);
+        LOG("talk: avSendIOCtrl(0x350 SPEAKERSTART, 8B) = %d", rc);
+        free(sa);
+      }
     } else {
-      LOG("talk: listen_first - pthread_create failed, fallback order");
+      LOG("talk: listen_first - OOM, fallback order");
       char payload[8] = {0};
       *(uint32_t *)payload = (uint32_t)free_ch;
       rc = ctx->send_ioctl(ctx->av, 0x350, payload, 8);
       LOG("talk: avSendIOCtrl(0x350 SPEAKERSTART, 8B) = %d", rc);
-      free(sa);
     }
   }
 
@@ -1186,7 +1196,7 @@ static void talk_session(talk_ctx_t *ctx, int cfd) {
   {
     uint8_t payload[8] = {0};
     *(uint32_t *)payload = (uint32_t)serv;
-    int rc = ctx->send_ioctl(ctx->av, 0x350, payload, 8);
+    int rc = ctx->send_ioctl(ctx->av, 0x350, (const char *)payload, 8);
     LOG("talk: avSendIOCtrl(0x350 SPEAKERSTART stream-go serv=%d) = %d",
         serv, rc);
   }
@@ -1409,6 +1419,12 @@ static void *talk_thread_fn(void *arg) {
 }
 
 int vtech_bridge_run(const char *uid, const char *password, int duration) {
+  /* The frame loop writes H.264 to stdout, which go2rtc reads. If that pipe
+   * ever closes before go2rtc kills us explicitly, the default SIGPIPE would
+   * terminate the process silently - ignore it so writes just fail with
+   * EPIPE and the normal shutdown path stays in control. */
+  signal(SIGPIPE, SIG_IGN);
+
   if (!uid || !*uid || !password || !*password || duration < 0) {
     fprintf(stderr, "[bridge] FATAL: invalid stream configuration\n");
     return 1;
@@ -1955,7 +1971,7 @@ int vtech_bridge_run(const char *uid, const char *password, int duration) {
     {
       uint8_t lstop[8] = {0};
       *(int32_t *)(lstop + 4) = -1;
-      int lrc = send_ioctl(av, 0x735, lstop, 8);
+      int lrc = send_ioctl(av, 0x735, (const char *)lstop, 8);
       LOG("avSendIOCtrl(0x735 lullaby-stop-on-connect) = %d", lrc);
     }
   }
@@ -2118,6 +2134,11 @@ int vtech_bridge_run(const char *uid, const char *password, int duration) {
   LOG("=== receiving frames for %d s ===", duration);
   char *buf = malloc(FRAME_BUF_SIZE);
   uint8_t *ptbuf = malloc(FRAME_BUF_SIZE);
+  if (!buf || !ptbuf) {
+    free(buf);
+    free(ptbuf);
+    DIE("out of memory for %d MiB frame buffers", FRAME_BUF_SIZE / (1024 * 1024));
+  }
   char info[24];
   uint32_t idx = 0;
   uint32_t frame_no = 0;
