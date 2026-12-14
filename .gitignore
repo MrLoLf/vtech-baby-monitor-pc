@@ -18,3 +18,10 @@ __pycache__/
 *.pyc
 *.img
 *.xapk
+
+# --- local artifacts ---
+docs/mitm_mcp_traffic.db
+recordings/
+snapshots/
+data/
+automations/rules.json

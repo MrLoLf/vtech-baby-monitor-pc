@@ -84,6 +84,29 @@ firmware honors the `0x7d4` RGB and on/off and the `0x7c8` brightness
 (reads are logged to the bridge stderr / docker logs),
 `raw <hexop> <hexpl>` (generic probe, payload ≤64 B), `start`, `stop`.
 
+## Telemetry (0x734 params read)
+
+`get params` triggers a `0x734` read; the bridge logs the decoded values:
+
+```
+talk: params: tempC=240 tempF=75 track=-1 timer=1800s sound_sens=3 volume=3 motion_sens=75
+```
+
+`src/relay/telemetry.py` polls this via the ctrl FIFO every N seconds,
+parses the bridge log line from `docker logs -t vtech-bridge` (dedup by
+log timestamp), appends to `data/telemetry/telemetry.jsonl` and optionally
+publishes JSON to MQTT (`VTECH_MQTT_URL`, topic `VTECH_MQTT_TOPIC`,
+default `vtech/telemetry`). `tempC`/`tempF` are camera-raw (°C × 10).
+The webview reads `http://127.0.0.1:8091/telemetry?limit=N` (served by
+talk-relay) and charts temperature; `GET /health` on the relay reports
+daemon liveness.
+
+Motion/sound EVENT pushes are not parsed by the bridge main loop yet —
+`data/events.jsonl` and the `vtech/events` MQTT topic are wired but
+dormant until the bridge logs `EVENT` lines (see TODO §5). Automations
+(`src/relay/automations.py`) can use those events plus plain time rules
+(`automations/rules.json`, example in `rules.example.json`).
+
 ## Tooling used
 
 - `readelf --use-dynamic` + custom symbol/disasm helpers for the legacy

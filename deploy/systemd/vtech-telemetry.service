@@ -1,0 +1,16 @@
+[Unit]
+Description=VTech baby-monitor telemetry collector (camera params -> JSONL + MQTT)
+After=network.target docker.service
+Wants=docker.service
+
+[Service]
+Environment=TALK_DIR=%h/baby-monitor-pc/talk
+ExecStart=/usr/bin/python3 %h/baby-monitor-pc/src/relay/telemetry.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+# Needs the docker CLI to read bridge logs; writes JSONL under ~/baby-monitor-pc/data.
+ProtectHome=no
+
+[Install]
+WantedBy=default.target

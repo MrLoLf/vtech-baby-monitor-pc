@@ -4,6 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>VTech Baby Monitor</title>
+    <meta name="theme-color" content="#181b24">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/png" href="icons/icon-192.png">
     <style>
         :root {
             --bg: #0b0e14;
@@ -434,6 +437,26 @@
         </div>
         <span id="cfg-status"></span>
     </div>
+
+    <!-- Telemetry: temperature history from the collector daemon (JSONL via
+         relay GET /telemetry). Pure-canvas chart, no external libs. -->
+    <div class="settings" id="telem-panel">
+        <details>
+            <summary style="cursor: pointer; color: var(--text-dim); font-size: 13px;">
+                Telemetry (Temperatur-Verlauf)
+            </summary>
+            <div style="margin-top: 10px;">
+                <canvas id="telem-chart" width="640" height="140"
+                        style="width: 100%; max-width: 720px; height: auto;
+                               background: var(--bg); border-radius: 8px;
+                               border: 1px solid var(--panel-border);"></canvas>
+                <div id="telem-info"
+                     style="color: var(--text-dim); font-size: 12px; margin-top: 6px;">
+                    lade…
+                </div>
+            </div>
+        </details>
+    </div>
 </main>
 <script type="module">
     import { VideoRTC } from './vendor/video-rtc.js';
@@ -669,6 +692,73 @@
     tempEn.addEventListener('change', sendTempDet);
     tempMax.addEventListener('change', sendTempDet);
     tempMin.addEventListener('change', sendTempDet);
+
+    // --- telemetry chart (relay GET /telemetry -> canvas line chart) -------
+    const telemCanvas = document.getElementById('telem-chart');
+    const telemInfo = document.getElementById('telem-info');
+
+    function drawTelemetry(samples) {
+        const c = telemCanvas, ctx = c.getContext('2d');
+        const W = c.width, H = c.height, pad = 28;
+        ctx.clearRect(0, 0, W, H);
+        if (!samples.length) return;
+        const temps = samples.map((s) => s.tempC / 10);
+        let lo = Math.min(...temps), hi = Math.max(...temps);
+        if (hi - lo < 2) { const mid = (hi + lo) / 2; lo = mid - 1; hi = mid + 1; }
+        const x = (i) => pad + (i / Math.max(samples.length - 1, 1)) * (W - 2 * pad);
+        const y = (t) => H - pad - ((t - lo) / (hi - lo)) * (H - 2 * pad);
+        // axes
+        ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pad, pad / 2); ctx.lineTo(pad, H - pad); ctx.lineTo(W - pad / 2, H - pad);
+        ctx.stroke();
+        // °C labels
+        ctx.fillStyle = '#8b93a5';
+        ctx.font = '11px system-ui';
+        ctx.fillText(hi.toFixed(1) + '°', 2, pad + 4);
+        ctx.fillText(lo.toFixed(1) + '°', 2, H - pad);
+        // line + points
+        ctx.strokeStyle = '#4cc2ff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        samples.forEach((s, i) => {
+            const t = s.tempC / 10;
+            if (i === 0) ctx.moveTo(x(i), y(t)); else ctx.lineTo(x(i), y(t));
+        });
+        ctx.stroke();
+        // time labels
+        const fmt = (ts) => {
+            const d = new Date(ts);
+            return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        };
+        ctx.fillText(fmt(samples[0].ts), pad - 10, H - 8);
+        const lastLbl = fmt(samples[samples.length - 1].ts);
+        ctx.fillText(lastLbl, W - pad - ctx.measureText(lastLbl).width, H - 8);
+    }
+
+    async function refreshTelemetry() {
+        try {
+            const r = await fetch(RELAY + '/telemetry?limit=300');
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const samples = await r.json();
+            drawTelemetry(samples);
+            const last = samples[samples.length - 1];
+            telemInfo.textContent = last
+                ? `aktuell: ${(last.tempC / 10).toFixed(1)} °C · ${samples.length} Samples` +
+                  (last.track >= 0 ? ' · Bewegung ' + last.track : '')
+                : 'keine Daten (läuft der Telemetry-Daemon?)';
+        } catch (e) {
+            telemInfo.textContent = 'Telemetry nicht erreichbar (' + e.message + ')';
+        }
+    }
+    refreshTelemetry();
+    setInterval(refreshTelemetry, 60000);
+
+    // --- PWA service worker ------------------------------------------------
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
 </script>
 </body>
 </html>

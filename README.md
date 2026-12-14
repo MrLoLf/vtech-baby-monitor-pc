@@ -26,8 +26,22 @@ your own machine; no third-party cloud services besides VTech's own
   (WebRTC through [go2rtc](https://github.com/AlexxIT/go2rtc))
 - 🎙️ **Two-way talk** — browser microphone → camera speaker (reverse
   engineered uplink protocol, see [docs/protocol.md](docs/protocol.md))
-- 💡 **Remote settings** — night light color, night-vision mode, lullaby
-  playback/stop
+- 💡 **Remote settings** — night light color (RGB/brightness), night-vision
+  mode, lullaby track/volume/timer, LED, sensitivity, temperature alert,
+  video quality — full app parity
+- ⏺️ **Recordings & snapshots** — `scripts/record.sh` / `scripts/snapshot.sh`
+  stream-copy from a local RTSP export (`rtsp://127.0.0.1:18554/vtech_baby`),
+  see [docs/rtsp.md](docs/rtsp.md)
+- 📈 **Telemetry** — temperature/sensor history as a chart in the webview,
+  JSONL log, optional MQTT publishing; 🔁 **automations** (scheduled +
+  event-based rules) in `automations/rules.json`
+- 🎵 **Custom lullabies** — play your own audio files through the camera
+  speaker (`scripts/lullaby-file.py`)
+- 🌙 **Sleep analysis** — multi-person motion tracking over recordings with
+  a nightly HTML report (`src/analysis/sleep_analysis.py`)
+- 🏠 **Home Assistant** — standard RTSP camera + MQTT sensors, no custom
+  component, see [docs/home-assistant.md](docs/home-assistant.md)
+- 📱 **Installable as a PWA** — manifest + offline app shell
 - 🔒 **Local only** — every service binds to `127.0.0.1`; nothing is
   exposed to the LAN or internet
 - 🚀 **Runs unattended** — systemd user services + Docker restart policy;
@@ -78,20 +92,30 @@ Then open **http://127.0.0.1:8090/index.html** in Firefox.
 ## Repository layout
 
 ```
-scripts/       start/stop/status/build/install shell scripts
+scripts/       start/stop/status/build/install + record/snapshot/lullaby tools
 src/
   bridge/      Go+cgo bridge executable source + Docker build context
                (fork of Termina1/vtech-vm901-home-assistant, heavily modified:
                custom TUTK connect, talk uplink, camera control IOCTRs)
-  webview/     browser UI (video, talk button, settings)
-  relay/       talk-relay.py — browser mic/settings → bridge fifos
-  tools/       Baby Pro cloud credential recovery helper
+  webview/     browser UI (video, talk, settings, temperature chart) + PWA
+  relay/       talk-relay.py (browser → bridge fifos), telemetry.py
+               (sensor collector), automations.py (rule engine),
+               mqtt_client.py (dependency-free MQTT publisher)
+  analysis/    sleep_analysis.py — multi-person motion analysis for recordings
+  tools/       Baby Pro cloud credential recovery helper, icon generator
+automations/   rules.json (+ rules.example.json) — scheduled/event rules
 deploy/
-  systemd/     user service units (webview, talk-relay)
+  systemd/     user service units (webview, talk-relay, telemetry, automations)
 docs/
-  architecture.md   component diagram + data flows
-  protocol.md       reverse-engineered TUTK/talk protocol notes
-  setup.md          full installation guide
+  architecture.md       component diagram + data flows
+  protocol.md           reverse-engineered TUTK/talk protocol notes
+  setup.md              full installation guide
+  rtsp.md               RTSP export, recordings, LAN-bind
+  home-assistant.md     HA integration via RTSP + MQTT
+  windows.md            WSL2 setup
+recordings/    recordings from record.sh (gitignored)
+snapshots/     snapshots from snapshot.sh (gitignored)
+data/          telemetry/events/analysis output (gitignored)
 private/       credentials, license key, extracted SDK libs (gitignored)
 bionic-rootfs/ Android bionic chroot used to build/run the bridge (gitignored)
 archive/       RE work-in-progress material, APKs, reference repos (gitignored)

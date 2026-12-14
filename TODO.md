@@ -3,6 +3,9 @@
 Offene Punkte (Stand 2026-12-14). Kern-Features (Stream, Talk-Plumbing,
 Nachtlicht RGB, Lullaby, Parity-Settings) sind fertig; die neuen Write-
 Kommandos und der Talk-Uplink warten auf einen Live-Test mit dem Nutzer.
+Zusätzlich fertig implementiert (noch ohne Live-Test): Recording/Snapshot
+über RTSP-Export, Telemetry-Kollektor + Chart + MQTT, Automations-Engine,
+eigene Lullabies, PWA, Multi-Person-Sleep-Analyse, HA-Integration (Doku).
 
 ## 1. Live-Test der Parity-Write-Kommandos
 
@@ -45,6 +48,22 @@ Bisher nur `get tz` (0x3a0, 268 B Zeros). Fehlt:
 - [ ] Rainbow-Mode: App-Verhalten aus Smali ableiten (Farbsequenz
   presumably camera-seitig oder als Sequenz von 0x7d4-Werten) und als
   UI-Swatch "Regenbogen" ergänzen
+
+## 5. Bridge: EVENT-Zeilen für Motion/Sound loggen (C-Änderung)
+
+Automations-Event-Triggers und `vtech/events`-MQTT sind fertig, aber
+dormant: der Bridge-Frame-Loop liest keine unsolicited IOCtrl-Pushes.
+
+- [ ] IOCtrl-Push (motion/sound-Opcode) im Hauptloop parsen +
+  `EVENT <name>` auf stderr loggen (Telemetry-Kollektor tailt das bereits)
+- [ ] Danach `data/events.jsonl`-Trigger in `automations/rules.json` testen
+
+## 6. Live-Tests der neuen Daemons (mit Nutzer anwesend)
+
+- [ ] Telemetry-Daemon End-to-End: `get params`-Polling → Chart + JSONL
+- [ ] `record.sh` / `snapshot.sh` gegen den echten RTSP-Export
+- [ ] Eigene Lullaby-Datei via `scripts/lullaby-file.py` (Lautsprecher!)
+- [ ] Automations-Zeitregel (z. B. Nachtlicht an/aus zu Stunde)
 
 ## Optional danach
 

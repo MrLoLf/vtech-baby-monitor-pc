@@ -5,9 +5,11 @@ set -uo pipefail
 echo "== helpers =="
 if command -v systemctl >/dev/null 2>&1 && [ -n "${XDG_RUNTIME_DIR:-}" ] &&
    systemctl --user is-system-running >/dev/null 2>&1; then
-    systemctl --user is-active vtech-webview.service vtech-talk-relay.service 2>&1 | paste <(echo webview; echo talk-relay) - || true
+    systemctl --user is-active vtech-webview.service vtech-talk-relay.service \
+        vtech-telemetry.service vtech-automations.service 2>&1 |
+        paste <(echo webview; echo talk-relay; echo telemetry; echo automations) - || true
 else
-    for n in webview talk-relay; do
+    for n in webview talk-relay telemetry automations; do
         pidfile="$(dirname "$0")/../run/$n.pid"
         if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
             echo "  $n  active (pid $(cat "$pidfile"))"

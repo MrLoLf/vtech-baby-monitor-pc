@@ -32,10 +32,18 @@ set -a; . "$CREDS"; set +a
 
 if have_systemd; then
     systemctl --user start vtech-talk-relay.service vtech-webview.service
+    # Optional daemons (installed via scripts/install-services.sh): start
+    # them when their unit exists, skip silently otherwise.
+    for u in vtech-telemetry vtech-automations; do
+        systemctl --user list-unit-files "$u.service" 2>/dev/null |
+            grep -q "^$u.service" && systemctl --user start "$u.service" || true
+    done
 else
-    # No systemd (e.g. WSL1, containers): run both helpers in background.
+    # No systemd (e.g. WSL1, containers): run all helpers in background.
     mkdir -p "$RUN_DIR"
     pkill -f 'talk-relay.py' 2>/dev/null || true
+    pkill -f 'telemetry.py' 2>/dev/null || true
+    pkill -f 'automations.py' 2>/dev/null || true
     pkill -f 'http.server 8090' 2>/dev/null || true
     sleep 0.3
     ( cd "$ROOT/src/webview" && exec nohup python3 -m http.server 8090 --bind 127.0.0.1 ) \
@@ -44,7 +52,13 @@ else
     ( export TALK_DIR; exec nohup python3 "$ROOT/src/relay/talk-relay.py" 8091 ) \
         >"$RUN_DIR/talk-relay.log" 2>&1 &
     echo $! >"$RUN_DIR/talk-relay.pid"
-    echo "note: systemd not available; running webview/talk-relay in background"
+    ( export TALK_DIR; exec nohup python3 "$ROOT/src/relay/telemetry.py" ) \
+        >"$RUN_DIR/telemetry.log" 2>&1 &
+    echo $! >"$RUN_DIR/telemetry.pid"
+    ( export TALK_DIR; exec nohup python3 "$ROOT/src/relay/automations.py" ) \
+        >"$RUN_DIR/automations.log" 2>&1 &
+    echo $! >"$RUN_DIR/automations.pid"
+    echo "note: systemd not available; running helpers in background"
 fi
 
 docker rm -f vtech-bridge >/dev/null 2>&1 || true

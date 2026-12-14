@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Talk relay: browser mic PCM -> bridge talk fifos (loopback only).
 
-Endpoints (all POST, CORS-open for the webview on :8090):
+Endpoints (POST, CORS-open for the webview on :8090):
   /start  write "start\n" to talk-ctrl fifo (bridge spawns talk session)
   /stop   write "stop\n"  to talk-ctrl fifo
   /ctrl   body = whitelisted settings command, forwarded to talk-ctrl fifo
   /pcm    raw s16le 8 kHz mono body -> talk-pcm fifo (503 if no reader)
+GET endpoints:
+  /health              liveness probe
+  /telemetry?limit=N   last N telemetry samples (JSON array, from the
+                       telemetry collector's JSONL file)
 
 Fifo dir defaults to <script dir>/talk (bind-mounted into the bridge
 container by run-bridge.sh).
@@ -14,12 +18,16 @@ import os
 import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
 
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TALK_DIR = os.environ.get(
     "TALK_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "talk")
 )
 CTRL = os.path.join(TALK_DIR, "talk-ctrl")
 PCM = os.path.join(TALK_DIR, "talk-pcm")
+DATA_DIR = os.environ.get("VTECH_DATA_DIR", os.path.join(ROOT, "data"))
+TELEM_PATH = os.path.join(DATA_DIR, "telemetry", "telemetry.jsonl")
 
 # Whitelist of ctrl-fifo commands the web UI may send (loopback only, but
 # keep it strict: only these patterns reach the bridge fifo).
@@ -63,13 +71,33 @@ def write_ctrl(cmd: str) -> None:
 class Handler(BaseHTTPRequestHandler):
     def _cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
     def do_OPTIONS(self):
         self.send_response(204)
         self._cors()
         self.end_headers()
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        try:
+            if u.path == "/health":
+                self._reply(200, b"ok")
+            elif u.path == "/telemetry":
+                qs = parse_qs(u.query)
+                limit = min(int(qs.get("limit", ["300"])[0]), 5000)
+                try:
+                    with open(TELEM_PATH) as f:
+                        lines = f.readlines()
+                except FileNotFoundError:
+                    lines = []
+                body = ("[" + ",".join(l.strip() for l in lines[-limit:]) + "]").encode()
+                self._reply(200, body, "application/json")
+            else:
+                self._reply(404, b"not found")
+        except (OSError, ValueError) as e:
+            self._reply(500, str(e).encode())
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
@@ -104,10 +132,10 @@ class Handler(BaseHTTPRequestHandler):
         except OSError as e:
             self._reply(503, str(e).encode())
 
-    def _reply(self, code: int, body: bytes):
+    def _reply(self, code: int, body: bytes, ctype: str = "text/plain"):
         self.send_response(code)
         self._cors()
-        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)

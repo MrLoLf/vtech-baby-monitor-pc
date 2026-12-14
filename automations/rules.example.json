@@ -1,0 +1,25 @@
+{
+  "//": "Copy to rules.json and edit. All fields except cmd are optional.",
+  "rules": [
+    {
+      "name": "nachtslicht-aus-23uhr",
+      "enabled": false,
+      "time": "23:00",
+      "cmd": "nlnew 0"
+    },
+    {
+      "name": "lullaby-2030",
+      "enabled": false,
+      "time": "20:30",
+      "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+      "cmd": "lullaby 4"
+    },
+    {
+      "name": "nachtslicht-bei-bewegung",
+      "enabled": false,
+      "event": "motion",
+      "cmd": "nlnew 1",
+      "cooldown_sec": 600
+    }
+  ]
+}

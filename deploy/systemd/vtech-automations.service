@@ -1,0 +1,14 @@
+[Unit]
+Description=VTech baby-monitor automations (rules -> camera ctrl)
+After=network.target
+
+[Service]
+Environment=TALK_DIR=%h/baby-monitor-pc/talk
+ExecStart=/usr/bin/python3 %h/baby-monitor-pc/src/relay/automations.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectHome=no
+
+[Install]
+WantedBy=default.target
