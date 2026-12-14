@@ -78,6 +78,10 @@ scripts/stop.sh
 
 Then open **http://127.0.0.1:8090/index.html**.
 
+> No systemd available (e.g. WSL without `systemd=true`)? `start.sh`/`stop.sh`
+> detect that and run the helpers as background processes instead. Windows
+> setup: [windows.md](windows.md).
+
 ## Troubleshooting
 
 - **No video**: the bridge only starts when a viewer connects the stream.

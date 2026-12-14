@@ -13,6 +13,7 @@ src/bridge/device_apk_libs/
 archive/
 
 # --- misc ---
+run/
 __pycache__/
 *.pyc
 *.img

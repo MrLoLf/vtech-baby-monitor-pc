@@ -2,8 +2,20 @@
 # Show stack status: services, container, ports, stream state.
 set -uo pipefail
 
-echo "== systemd user services =="
-systemctl --user is-active vtech-webview.service vtech-talk-relay.service 2>&1 | paste <(echo webview; echo talk-relay) - || true
+echo "== helpers =="
+if command -v systemctl >/dev/null 2>&1 && [ -n "${XDG_RUNTIME_DIR:-}" ] &&
+   systemctl --user is-system-running >/dev/null 2>&1; then
+    systemctl --user is-active vtech-webview.service vtech-talk-relay.service 2>&1 | paste <(echo webview; echo talk-relay) - || true
+else
+    for n in webview talk-relay; do
+        pidfile="$(dirname "$0")/../run/$n.pid"
+        if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
+            echo "  $n  active (pid $(cat "$pidfile"))"
+        else
+            echo "  $n  stopped"
+        fi
+    done
+fi
 
 echo
 echo "== bridge container =="

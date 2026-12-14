@@ -61,6 +61,10 @@ scripts/stop.sh
 
 Then open **http://127.0.0.1:8090/index.html** in Firefox.
 
+> **Windows users:** see [docs/windows.md](docs/windows.md) — the stack runs
+> under WSL2 (Docker Desktop + systemd optional; the start/stop scripts fall
+> back to background processes without systemd).
+
 ## Repository layout
 
 ```

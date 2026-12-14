@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Start the full VTech baby-monitor stack:
-#   - systemd user services: webview (:8090), talk-relay (:8091)
+#   - webview (:8090) + talk-relay (:8091): systemd user services if
+#     available, otherwise background processes (PID files in run/)
 #   - bridge container (go2rtc + bionic chroot + TUTK bridge)
 # Secrets are loaded from private/ and never printed.
 set -euo pipefail
@@ -9,9 +10,16 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CREDS="$ROOT/private/camera-credentials.env"
 LICENSE="$ROOT/private/LICENSE_KEY.txt"
 TALK_DIR="$ROOT/talk"
+RUN_DIR="$ROOT/run"
 
 [ -s "$CREDS" ]   || { echo "ERROR: missing $CREDS (see docs/setup.md)" >&2; exit 1; }
 [ -s "$LICENSE" ] || { echo "ERROR: missing $LICENSE (see docs/setup.md)" >&2; exit 1; }
+
+have_systemd() {
+    command -v systemctl >/dev/null 2>&1 &&
+        [ -n "${XDG_RUNTIME_DIR:-}" ] &&
+        systemctl --user is-system-running >/dev/null 2>&1
+}
 
 # Talk fifos live on the host so talk-relay can write browser mic PCM into
 # them; the bridge sees them inside the chroot (bind mount below).
@@ -22,7 +30,18 @@ mkfifo -m 666 "$TALK_DIR/talk-ctrl" "$TALK_DIR/talk-pcm"
 # shellcheck disable=SC1090
 set -a; . "$CREDS"; set +a
 
-systemctl --user start vtech-talk-relay.service vtech-webview.service
+if have_systemd; then
+    systemctl --user start vtech-talk-relay.service vtech-webview.service
+else
+    # No systemd (e.g. WSL1, containers): run both helpers in background.
+    mkdir -p "$RUN_DIR"
+    pkill -f 'talk-relay.py' 2>/dev/null || true
+    ( cd "$ROOT/src/webview" && nohup python3 -m http.server 8090 --bind 127.0.0.1 \
+        >"$RUN_DIR/webview.log" 2>&1 & echo $! >"$RUN_DIR/webview.pid" )
+    TALK_DIR="$TALK_DIR" nohup python3 "$ROOT/src/relay/talk-relay.py" 8091 \
+        >"$RUN_DIR/talk-relay.log" 2>&1 & echo $! >"$RUN_DIR/talk-relay.pid"
+    echo "note: systemd not available; running webview/talk-relay in background"
+fi
 
 docker rm -f vtech-bridge >/dev/null 2>&1 || true
 
