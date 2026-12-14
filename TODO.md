@@ -5,7 +5,8 @@ Nachtlicht RGB, Lullaby, Parity-Settings) sind fertig; die neuen Write-
 Kommandos und der Talk-Uplink warten auf einen Live-Test mit dem Nutzer.
 Zusätzlich fertig implementiert (noch ohne Live-Test): Recording/Snapshot
 über RTSP-Export, Telemetry-Kollektor + Chart + MQTT, Automations-Engine,
-eigene Lullabies, PWA, Multi-Person-Sleep-Analyse, HA-Integration (Doku).
+eigene Lullabies, PWA, Multi-Person-Sleep-Analyse, HA-Integration (Doku),
+Bridge-Event-Pump (motion/sound/temp-Pushes) + Firefox-Benachrichtigungen.
 
 ## 1. Live-Test der Parity-Write-Kommandos
 
@@ -49,13 +50,21 @@ Bisher nur `get tz` (0x3a0, 268 B Zeros). Fehlt:
   presumably camera-seitig oder als Sequenz von 0x7d4-Werten) und als
   UI-Swatch "Regenbogen" ergänzen
 
-## 5. Bridge: EVENT-Zeilen für Motion/Sound loggen (C-Änderung)
+## 5. Bridge EVENT-Pump + Browser-Benachrichtigungen
 
-Automations-Event-Triggers und `vtech/events`-MQTT sind fertig, aber
-dormant: der Bridge-Frame-Loop liest keine unsolicited IOCtrl-Pushes.
+Fertig implementiert (C-Änderung, gebaut; Relay-`/events`-Endpoint;
+Webview-Polling):
 
-- [ ] IOCtrl-Push (motion/sound-Opcode) im Hauptloop parsen +
-  `EVENT <name>` auf stderr loggen (Telemetry-Kollektor tailt das bereits)
+- [x] Event-Pump-Thread als exklusiver `avRecvIOCtrl`-Owner: loggt
+  `0x1fff` (motion/sound/temp_high/temp_low), `0x7ac` (state), `0x738`
+  (temp), `0x785` (daynight) als `[bridge] EVENT …`; alle anderen Pushes
+  landen in einer FIFO, die `wait_ioctl` + Talk-Drains abholen
+- [x] Relay `GET /events?limit=N` mit absoluten Line-Indizes (`i`)
+- [x] Webview: Glocken-Button (Opt-in + `Notification.requestPermission()`),
+  Poll alle 5 s, notify nur bei neuen motion/sound/temp_high/temp_low
+- [ ] Live-Test: vor der Kamera winken / klatschen → EVENT-Zeile in
+  `docker logs vtech-bridge`, Eintrag in `data/events.jsonl`,
+  Firefox-Notification (Nutzer muss anwesend sein)
 - [ ] Danach `data/events.jsonl`-Trigger in `automations/rules.json` testen
 
 ## 6. Live-Tests der neuen Daemons (mit Nutzer anwesend)

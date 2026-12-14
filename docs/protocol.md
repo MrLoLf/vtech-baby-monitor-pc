@@ -101,10 +101,19 @@ The webview reads `http://127.0.0.1:8091/telemetry?limit=N` (served by
 talk-relay) and charts temperature; `GET /health` on the relay reports
 daemon liveness.
 
-Motion/sound EVENT pushes are not parsed by the bridge main loop yet —
-`data/events.jsonl` and the `vtech/events` MQTT topic are wired but
-dormant until the bridge logs `EVENT` lines (see TODO §5). Automations
-(`src/relay/automations.py`) can use those events plus plain time rules
+The bridge runs a dedicated event-pump thread as the exclusive owner of
+`avRecvIOCtrl`: it logs unsolicited IOCtrl pushes to stderr as
+`[bridge] EVENT …` lines — `0x1fff` → `motion`/`sound`/`temp_high`/
+`temp_low` (codes per kasoo kit), `0x7ac` → `state subtype=… value=…`,
+`0x738` → `temp tempC=… tempF=… state=…`, `0x785` → `daynight night=…` —
+and queues everything else for the talk/control paths (`wait_ioctl` and
+the talk-session drains pop from that queue, so nothing is lost).
+`telemetry.py` tails those lines into `data/events.jsonl` and publishes
+them to MQTT (`vtech/events`). The relay serves `GET /events?limit=N`
+(`{total, events:[{i, ts, raw}]}` with absolute line indices) and the
+webview polls it to raise Firefox desktop notifications for new
+motion/sound/temp events (opt-in bell button). Automations
+(`src/relay/automations.py`) use the same events plus plain time rules
 (`automations/rules.json`, example in `rules.example.json`).
 
 ## Tooling used

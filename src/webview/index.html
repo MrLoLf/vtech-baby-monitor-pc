@@ -146,8 +146,8 @@
             0%, 100% { height: 3px; }
             50%      { height: 12px; }
         }
-        /* Mute + lullaby active states keep the accent instead of red. */
-        #mute.active, #lullaby.active {
+        /* Mute + lullaby + notifications active states keep the accent. */
+        #mute.active, #lullaby.active, #notify-btn.active {
             background: var(--accent);
             border-color: var(--accent);
             color: #06283d;
@@ -313,6 +313,10 @@
         <button id="mute" title="Mute camera audio">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
             <span class="lbl">Mute</span>
+        </button>
+        <button id="notify-btn" title="Desktop-Benachrichtigungen bei Bewegung/Geräusch">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span class="lbl">Benach.</span>
         </button>
     </header>
     <div id="player"></div>
@@ -491,16 +495,101 @@
     }
 
     // VideoRTC has no built-in status event; poll the element state instead.
+    // Also track online/offline transitions so we can raise a notification.
+    let lastOnline = null;
     setInterval(() => {
         if (player.pcState === 1) setStatus('connected (webrtc)', 'ok');
         else if (player.wsState === 1) setStatus('connected (signaling)', 'ok');
         else if (!status.textContent.startsWith('talk') && !status.textContent.startsWith('Fehler'))
             setStatus('connecting…');
+        const online = player.pcState === 1 || player.wsState === 1;
+        if (lastOnline !== null && online !== lastOnline) {
+            if (online) notify('Kamera online', 'Die Kamera ist wieder verbunden.', 'vtech-conn');
+            else notify('Kamera offline', 'Keine Verbindung zur Kamera.', 'vtech-conn');
+        }
+        lastOnline = online;
     }, 1000);
 
     let talking = false;
     const RELAY = 'http://127.0.0.1:8091';
     let talkStream = null, talkCtx = null, talkNode = null, talkSrc = null;
+
+    // Desktop notifications (Notification API) for camera events. Opt-in via
+    // the bell button; permission is requested on the first click.
+    const notifyBtn = document.getElementById('notify-btn');
+    let notifyOn = localStorage.getItem('vtech-notify') === '1'
+        && 'Notification' in window && Notification.permission === 'granted';
+
+    function reflectNotifyBtn() {
+        notifyBtn.classList.toggle('active', notifyOn);
+        notifyBtn.title = notifyOn
+            ? 'Desktop-Benachrichtigungen: AN (klicken zum Ausschalten)'
+            : 'Desktop-Benachrichtigungen bei Bewegung/Geräusch';
+    }
+
+    function notify(title, body, tag) {
+        if (!notifyOn || !('Notification' in window)) return;
+        try {
+            const n = new Notification(title, { body, tag, icon: './icons/icon-192.png' });
+            n.onclick = () => { window.focus(); n.close(); };
+        } catch { /* notification unsupported or blocked */ }
+    }
+
+    notifyBtn.addEventListener('click', async () => {
+        if (notifyOn) {
+            notifyOn = false;
+            localStorage.setItem('vtech-notify', '0');
+            reflectNotifyBtn();
+            return;
+        }
+        if (!('Notification' in window)) {
+            setStatus('Benachrichtigungen nicht unterstützt', 'err');
+            return;
+        }
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+            notifyOn = true;
+            localStorage.setItem('vtech-notify', '1');
+            notify('Benachrichtigungen aktiv',
+                'Du wirst bei Bewegung und Geräusch benachrichtigt.', 'vtech-notify-on');
+        } else {
+            setStatus('Benachrichtigungen blockiert (Browser-Einstellungen)', 'err');
+        }
+        reflectNotifyBtn();
+    });
+    reflectNotifyBtn();
+
+    // Poll the relay for camera events (data/events.jsonl via GET /events) and
+    // notify on NEW ones only, tracked by absolute line index i. The first
+    // poll primes the index silently so old events never fire.
+    let seenEventIdx = -1;
+    function notifyEvent(ev) {
+        const raw = (ev.raw || '').toLowerCase();
+        if (raw.startsWith('motion'))
+            notify('Bewegung erkannt', 'Bewegung an der Kamera erkannt.', 'vtech-motion');
+        else if (raw.startsWith('sound'))
+            notify('Geräusch erkannt', 'Geräusch an der Kamera erkannt.', 'vtech-sound');
+        else if (raw.startsWith('temp_high'))
+            notify('Temperaturalarm', 'Die Temperatur ist zu hoch.', 'vtech-temp');
+        else if (raw.startsWith('temp_low'))
+            notify('Temperaturalarm', 'Die Temperatur ist zu niedrig.', 'vtech-temp');
+        // temp/state/daynight pushes are periodic or low-signal -> stay silent.
+    }
+    async function pollEvents() {
+        try {
+            const r = await fetch(RELAY + '/events?limit=200');
+            if (!r.ok) return;
+            const data = await r.json();
+            let maxIdx = seenEventIdx;
+            for (const ev of (data.events || [])) {
+                if (ev.i > maxIdx) maxIdx = ev.i;
+                if (seenEventIdx >= 0 && ev.i > seenEventIdx) notifyEvent(ev);
+            }
+            seenEventIdx = maxIdx;
+        } catch { /* relay offline; retry next tick */ }
+    }
+    pollEvents();
+    setInterval(pollEvents, 5000);
 
     async function startTalk() {
         talkStream = await navigator.mediaDevices.getUserMedia({

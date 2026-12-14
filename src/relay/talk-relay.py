@@ -10,10 +10,14 @@ GET endpoints:
   /health              liveness probe
   /telemetry?limit=N   last N telemetry samples (JSON array, from the
                        telemetry collector's JSONL file)
+  /events?limit=N      last N detection events (JSON object {total, events},
+                       from data/events.jsonl; each event carries its absolute
+                       line index "i" so clients can detect only new ones)
 
 Fifo dir defaults to <script dir>/talk (bind-mounted into the bridge
 container by run-bridge.sh).
 """
+import json
 import os
 import re
 import sys
@@ -28,6 +32,7 @@ CTRL = os.path.join(TALK_DIR, "talk-ctrl")
 PCM = os.path.join(TALK_DIR, "talk-pcm")
 DATA_DIR = os.environ.get("VTECH_DATA_DIR", os.path.join(ROOT, "data"))
 TELEM_PATH = os.path.join(DATA_DIR, "telemetry", "telemetry.jsonl")
+EVENTS_PATH = os.path.join(DATA_DIR, "events.jsonl")
 
 # Whitelist of ctrl-fifo commands the web UI may send (loopback only, but
 # keep it strict: only these patterns reach the bridge fifo).
@@ -93,6 +98,28 @@ class Handler(BaseHTTPRequestHandler):
                 except FileNotFoundError:
                     lines = []
                 body = ("[" + ",".join(l.strip() for l in lines[-limit:]) + "]").encode()
+                self._reply(200, body, "application/json")
+            elif u.path == "/events":
+                qs = parse_qs(u.query)
+                limit = min(int(qs.get("limit", ["100"])[0]), 5000)
+                try:
+                    with open(EVENTS_PATH) as f:
+                        lines = [l for l in f.read().splitlines() if l.strip()]
+                except FileNotFoundError:
+                    lines = []
+                total = len(lines)
+                tail = lines[-limit:]
+                # Tag each event with its absolute line index so clients can
+                # tell new events (index > highest seen) from old ones.
+                objs = []
+                for off, l in enumerate(tail):
+                    try:
+                        ev = json.loads(l)
+                    except ValueError:
+                        continue
+                    ev["i"] = total - len(tail) + off
+                    objs.append(ev)
+                body = json.dumps({"total": total, "events": objs}).encode()
                 self._reply(200, body, "application/json")
             else:
                 self._reply(404, b"not found")
