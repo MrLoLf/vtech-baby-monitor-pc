@@ -273,6 +273,20 @@
         }
         #nl-custom::-webkit-color-swatch-wrapper { padding: 2px; }
         #nl-custom::-webkit-color-swatch { border: none; border-radius: 50%; }
+        #settings input[type="number"] {
+            font: inherit;
+            width: 4.2em;
+            padding: 0.35em 0.6em;
+            border: 1px solid var(--panel-border);
+            border-radius: 10px;
+            background: #151a24;
+            color: var(--text);
+        }
+        #settings input[type="number"]:focus {
+            border-color: var(--accent);
+            outline: none;
+            box-shadow: 0 0 0 3px var(--accent-soft);
+        }
         #cfg-status {
             margin-left: auto;
             font-size: 0.85em;
@@ -349,6 +363,75 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
             <span class="lbl">Lullaby</span>
         </button>
+        <div class="field">
+            <label for="vol">Lautstärke</label>
+            <select id="vol">
+                <option value="" selected>–</option>
+                <option value="0">0</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="lulltimer">Lullaby-Timer</label>
+            <select id="lulltimer">
+                <option value="" selected>–</option>
+                <option value="0">Dauer</option>
+                <option value="15">15 min</option>
+                <option value="30">30 min</option>
+                <option value="45">45 min</option>
+                <option value="60">60 min</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="motion">Bewegung</label>
+            <select id="motion">
+                <option value="0">Aus</option>
+                <option value="25">Niedrig</option>
+                <option value="50">Mittel</option>
+                <option value="75">Hoch</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="snddet">Schall</label>
+            <select id="snddet">
+                <option value="1">An</option>
+                <option value="0">Aus</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="led">Status-LED</label>
+            <select id="led" title="Online-Status-LED an der Kamera">
+                <option value="0">An</option>
+                <option value="1">Aus</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="dst">Sommerzeit</label>
+            <select id="dst">
+                <option value="1">An</option>
+                <option value="0">Aus</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="quality">Qualität</label>
+            <select id="quality">
+                <option value="2">1080p</option>
+                <option value="1">720p</option>
+            </select>
+        </div>
+        <div class="field" title="Temperatur-Alarm der Kamera (°C)">
+            <label for="temp-en">Temp-Alarm</label>
+            <select id="temp-en">
+                <option value="0">Aus</option>
+                <option value="1">An</option>
+            </select>
+            <input type="number" id="temp-max" min="10" max="40" step="0.5" value="30">
+            <input type="number" id="temp-min" min="0" max="30" step="0.5" value="5">
+        </div>
         <span id="cfg-status"></span>
     </div>
 </main>
@@ -547,6 +630,45 @@
         lullBtn.querySelector('.lbl').textContent = lullPlaying ? 'Stop' : 'Lullaby';
         sendCtrl(lullPlaying ? 'lullaby 0' : 'lullabystop');
     });
+
+    // --- parity settings (app feature parity: volume, lullaby timer, LED,
+    // DST, motion / sound detection, temperature alert, video quality) -----
+    // One-shot selects ("–" placeholder) fire once, then reset.
+    function bindSel(id, cmd) {
+        const el = document.getElementById(id);
+        el.addEventListener('change', () => {
+            if (el.value === '') return;
+            sendCtrl(cmd(el.value));
+            const ph = el.querySelector('option[value=""]');
+            if (ph) el.value = '';
+        });
+        return el;
+    }
+    bindSel('vol', (v) => 'vol ' + v);
+    bindSel('lulltimer', (v) => 'lulltimer ' + v);
+    bindSel('motion', (v) => 'motion ' + v + ' 0'); // record flag 0 (out of scope)
+    bindSel('snddet', (v) => 'sound ' + v);
+    bindSel('led', (v) => 'led ' + v); // bridge: 0 = LED on, 1 = LED off
+    bindSel('dst', (v) => 'dst ' + v);
+    bindSel('quality', (v) => 'quality ' + v);
+
+    // Temperature alert: enable select + max/min inputs (°C, sent as 0.1 °C).
+    const tempEn = document.getElementById('temp-en');
+    const tempMax = document.getElementById('temp-max');
+    const tempMin = document.getElementById('temp-min');
+    function sendTempDet() {
+        const mx = Math.round(parseFloat(tempMax.value) * 10);
+        const mn = Math.round(parseFloat(tempMin.value) * 10);
+        if (!(mn < mx)) {
+            cfgStatus.textContent = 'Min muss < Max sein';
+            cfgStatus.style.color = 'var(--danger)';
+            return;
+        }
+        sendCtrl('tempdet ' + tempEn.value + ' ' + mx + ' ' + mn);
+    }
+    tempEn.addEventListener('change', sendTempDet);
+    tempMax.addEventListener('change', sendTempDet);
+    tempMin.addEventListener('change', sendTempDet);
 </script>
 </body>
 </html>

@@ -59,7 +59,13 @@ Audio format:
 | `0x715` | 0/1/2 | night vision auto / IR on / off |
 | `0x735` | 0–9 | play lullaby track (0 = play all; ack via `0x736`) |
 | `0x735` | -1 | stop lullaby (sent automatically after handshake so a handset- or timer-started lullaby is killed) |
-| `0x731` | – | lullaby volume/timer params (not implemented) |
+| `0x731` | – | consolidated params SET (24 B): lullaby timer + speaker volume via read-modify-write of the `0x733` GET (9×int32: tempC, track, tempF, timer s, sound sens, volume, motion sens, opaque, flag) |
+| `0x711` | – | online status LED: 8 B, int@4 = 1 off / 0 on (GET `0x709`→`0x710`) |
+| `0x727` | – | daylight saving on/off: 8 B {0, on/off} (GET `0x729`→`0x730`; timezone `0x3a0`) |
+| `0x7a6` | – | motion detection: 12 B {sens 0/25/50/75, record flag, 0} (GET `0x7a4`→`0x7a5`) |
+| `0x7b2` | – | sound detection: 16 B {on/off} (GET `0x7b0`→`0x7b1`) |
+| `0x74d` | – | temperature alert: 12 B {enable, max, min} in 0.1 °C (GET `0x74b`→`0x74c`) |
+| `0x320` | – | video quality: 8 B, byte@4 = 1 (720p) / 2 (1080p) (GET `0x322`→`0x323`) |
 | `0x32b` | – | codec query (camera answered 138) |
 
 The `0x7d4`/`0x7c8`/`0x7cc` shapes were recovered from Baby Pro app
@@ -71,8 +77,12 @@ firmware honors the `0x7d4` RGB and on/off and the `0x7c8` brightness
 
 `night <0-3>`, `nv <0|1|2>`, `lullaby <0-9>`, `lullabystop`,
 `nightrgb R G B`, `nlnew <0|1>`, `nlbright <0|1> <lvl>`,
-`nltimer <0|1> <mins>`, `raw <hexop> <hexpl>` (generic probe, payload
-≤64 B), `start`, `stop`.
+`nltimer <0|1> <mins>`, `vol <0-5>`, `lulltimer <0|15|30|45|60>`,
+`led <0|1>` (0 = on), `dst <0|1>`, `motion <0|25|50|75> <rec>`,
+`sound <0|1>`, `tempdet <0|1> <maxC10> <minC10>`, `quality <1|2>`,
+`get <params|led|motion|sound|temp|quality|daynight|night|dst|tz>`
+(reads are logged to the bridge stderr / docker logs),
+`raw <hexop> <hexpl>` (generic probe, payload ≤64 B), `start`, `stop`.
 
 ## Tooling used
 
