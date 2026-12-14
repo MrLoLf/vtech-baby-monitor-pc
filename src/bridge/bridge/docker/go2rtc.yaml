@@ -16,7 +16,7 @@ webrtc:
 
 log:
   level: info
-  exec: info       # quiet exec source stderr at runtime; flip to "trace" to debug
+  exec: trace      # bridge stderr (IOCtrl results etc.) into docker logs
 
 streams:
   vtech_baby:

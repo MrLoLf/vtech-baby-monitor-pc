@@ -28,6 +28,11 @@ CTRL_ALLOWED = [
     re.compile(r"^nv [0-2]$"),
     re.compile(r"^lullaby [0-9]$"),
     re.compile(r"^lullabystop$"),
+    re.compile(r"^nightrgb (25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d) (25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d) (25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$"),
+    re.compile(r"^nlnew [01]$"),
+    re.compile(r"^nlbright [01] (25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$"),
+    re.compile(r"^nltimer [01] (1440|[1-9]\d?\d?|0)$"),
+    re.compile(r"^raw [0-9a-fA-F]{1,8} ([0-9a-fA-F]{2}){1,64}$"),
     re.compile(r"^(start|stop)$"),
 ]
 

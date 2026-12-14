@@ -52,11 +52,26 @@ Audio format:
 
 | IOCtrl | Payload | Effect |
 |---|---|---|
-| `0x7a2` | 0–3 | night light off / yellow / orange / red |
+| `0x7a2` | 0–3 | night light off / yellow / orange / red (classic; values ≥4 are no-ops) |
+| `0x7d4` | 8 B `{0x20, R, G, B, 0,0,0,0}` | new-family night light RGB color |
+| `0x7c8` | 2 B | night light brightness (custom level) |
+| `0x7cc` | 2 B | night light timer (enable + minutes) |
 | `0x715` | 0/1/2 | night vision auto / IR on / off |
-| `0x735` | 0–9 | play lullaby track |
-| `0x735` | stop | stop lullaby (sent automatically after handshake so a handset- or timer-started lullaby is killed) |
+| `0x735` | 0–9 | play lullaby track (0 = play all; ack via `0x736`) |
+| `0x735` | -1 | stop lullaby (sent automatically after handshake so a handset- or timer-started lullaby is killed) |
+| `0x731` | – | lullaby volume/timer params (not implemented) |
 | `0x32b` | – | codec query (camera answered 138) |
+
+The `0x7d4`/`0x7c8`/`0x7cc` shapes were recovered from Baby Pro app
+smali (baksmali) and Kasoo's `35-other-model-opcodes.md`; whether this
+RM2751 firmware honors them is unverified.
+
+### Ctrl commands (talk-ctrl FIFO / relay `/ctrl`)
+
+`night <0-3>`, `nv <0|1|2>`, `lullaby <0-9>`, `lullabystop`,
+`nightrgb R G B`, `nlnew <0|1>`, `nlbright <0|1> <lvl>`,
+`nltimer <0|1> <mins>`, `raw <hexop> <hexpl>` (generic probe, payload
+≤64 B), `start`, `stop`.
 
 ## Tooling used
 

@@ -528,6 +528,11 @@ static void *speaker_start_fn(void *arg) {
  *   lullabystop       -> 0x735 8B [0, -1]
  *   nv <0|1|2>        -> 0x715 8B [0, mode]; 0=Auto 1=On(IR) 2=Off
  *                        (briefly drops video while the ISP reconfigures)
+ *   nightrgb R G B    -> 0x7d4 8B {0x20, R, G, B, 0,0,0,0} (NEW family RGB)
+ *   nlnew <0|1>       -> 0x7d4 8B {state, 0,0,0,0,0,0,0} (NEW family on/off)
+ *   nlbright c level  -> 0x7c8 2B {custom, level} (shape unconfirmed)
+ *   nltimer en mins   -> 0x7cc 2B {enabled, minutes} (shape unconfirmed)
+ *   raw <hexop> <hex> -> arbitrary IOCtrl probe (payload <= 64 bytes)
  * Returns 1 when the line was consumed as a settings command. */
 static int handle_setting_cmd(talk_ctx_t *ctx, const char *line) {
   int v;
@@ -559,6 +564,82 @@ static int handle_setting_cmd(talk_ctx_t *ctx, const char *line) {
     int rc = ctx->send_ioctl(ctx->av, 0x715, p, 8);
     LOG("talk: ctrl '%s' - IOCtrl(0x715 daynight=%d) = %d", line, v, rc);
     return 1;
+  }
+  /* NEW night-light family (0x7d4/0x7c8/0x7cc) - confirmed from the Baby Pro
+   * app smali: sendIOCtrl(0x7d4, {0x20, R, G, B, ...}) with Color.red/green/
+   * blue in that order. Payload shapes per kasoo 35-other-model-opcodes.md. */
+  int r, g, b;
+  if (sscanf(line, "nightrgb %d %d %d", &r, &g, &b) == 3 && r >= 0 && r <= 255 &&
+      g >= 0 && g <= 255 && b >= 0 && b <= 255) {
+    memset(p, 0, sizeof(p));
+    p[0] = 0x20;
+    p[1] = (uint8_t)r;
+    p[2] = (uint8_t)g;
+    p[3] = (uint8_t)b;
+    int rc = ctx->send_ioctl(ctx->av, 0x7d4, p, 8);
+    LOG("talk: ctrl '%s' - IOCtrl(0x7d4 rgb) = %d", line, rc);
+    return 1;
+  }
+  if (sscanf(line, "nlnew %d", &v) == 1 && (v == 0 || v == 1)) {
+    memset(p, 0, sizeof(p));
+    p[0] = (uint8_t)v;
+    int rc = ctx->send_ioctl(ctx->av, 0x7d4, p, 8);
+    LOG("talk: ctrl '%s' - IOCtrl(0x7d4 new-light %s) = %d", line,
+        v ? "on" : "off", rc);
+    return 1;
+  }
+  {
+    int custom, level;
+    if (sscanf(line, "nlbright %d %d", &custom, &level) == 2 &&
+        level >= 0 && level <= 255) {
+      memset(p, 0, sizeof(p));
+      p[0] = (uint8_t)(custom ? 1 : 0);
+      p[1] = (uint8_t)level;
+      int rc = ctx->send_ioctl(ctx->av, 0x7c8, p, 2);
+      LOG("talk: ctrl '%s' - IOCtrl(0x7c8 brightness) = %d", line, rc);
+      return 1;
+    }
+    int en, mins;
+    if (sscanf(line, "nltimer %d %d", &en, &mins) == 2 && mins >= 0 &&
+        mins <= 1440) {
+      memset(p, 0, sizeof(p));
+      p[0] = (uint8_t)(en ? 1 : 0);
+      p[1] = (uint8_t)mins;
+      int rc = ctx->send_ioctl(ctx->av, 0x7cc, p, 2);
+      LOG("talk: ctrl '%s' - IOCtrl(0x7cc timer) = %d", line, rc);
+      return 1;
+    }
+  }
+  /* Generic probe: raw <opcode-hex> <payload-hex> - for live-testing opcode
+   * shapes that are not yet characterised (relay whitelist limits usage). */
+  {
+    char hexop[16], hexpl[129] = {0};
+    if (sscanf(line, "raw %15s %128s", hexop, hexpl) == 2) {
+      long op = strtol(hexop, NULL, 16);
+      size_t hl = strlen(hexpl);
+      if (op >= 0 && op <= 0xFFFFFFFFL && hl > 0 && hl <= 128 &&
+          (hl % 2) == 0) {
+        uint8_t pl[64];
+        int ok = 1;
+        for (size_t i = 0; i < hl / 2; i++) {
+          char byte[3] = {hexpl[i * 2], hexpl[i * 2 + 1], 0};
+          char *end = NULL;
+          long bv = strtol(byte, &end, 16);
+          if (end != byte + 2 || bv < 0 || bv > 255) {
+            ok = 0;
+            break;
+          }
+          pl[i] = (uint8_t)bv;
+        }
+        if (ok) {
+          int rc = ctx->send_ioctl(ctx->av, (uint32_t)op, pl, (int)hl / 2);
+          LOG("talk: ctrl 'raw 0x%lx %s' - IOCtrl = %d", op, hexpl, rc);
+          return 1;
+        }
+      }
+      LOG("talk: ctrl '%s' - raw: bad opcode/payload", line);
+      return 1;
+    }
   }
   return 0;
 }

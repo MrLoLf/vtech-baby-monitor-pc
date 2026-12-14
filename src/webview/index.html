@@ -255,6 +255,24 @@
         .preset.active {
             box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--c), 0 0 12px var(--c);
         }
+        /* RGB swatch row + custom color picker (new 0x7d4 night-light). */
+        .swatches {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            align-items: center;
+        }
+        #nl-custom {
+            width: 28px;
+            height: 28px;
+            padding: 0;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            border-radius: 50%;
+            background: none;
+            cursor: pointer;
+        }
+        #nl-custom::-webkit-color-swatch-wrapper { padding: 2px; }
+        #nl-custom::-webkit-color-swatch { border: none; border-radius: 50%; }
         #cfg-status {
             margin-left: auto;
             font-size: 0.85em;
@@ -294,6 +312,17 @@
                 <button class="preset" data-nl="2" style="--c:#ff9f43" title="Orange"></button>
                 <button class="preset" data-nl="3" style="--c:#ff5470" title="Rot"></button>
             </span>
+            <span class="swatches" id="nl-rgb">
+                <button class="preset" data-rgb="255 255 255" style="--c:#fff" title="Weiß"></button>
+                <button class="preset" data-rgb="255 221 51" style="--c:#ffdd33" title="Sonne"></button>
+                <button class="preset" data-rgb="255 136 34" style="--c:#f82" title="Orange"></button>
+                <button class="preset" data-rgb="255 51 51" style="--c:#f33" title="Rot"></button>
+                <button class="preset" data-rgb="153 68 255" style="--c:#94f" title="Violett"></button>
+                <button class="preset" data-rgb="51 204 85" style="--c:#3c5" title="Grün"></button>
+                <button class="preset" data-rgb="51 170 255" style="--c:#3af" title="Hellblau"></button>
+                <button class="preset" data-rgb="0 201 201" style="--c:#0cc" title="Ozean"></button>
+                <input type="color" id="nl-custom" value="#4cc2ff" title="Eigene Farbe">
+            </span>
         </div>
         <div class="field">
             <label for="nv">Nachtvision</label>
@@ -303,6 +332,19 @@
                 <option value="2">Aus</option>
             </select>
         </div>
+        <select id="lull-track" title="Lullaby auswählen" style="width:auto">
+            <option value="" selected>Titel…</option>
+            <option value="0">Play All (Schleife)</option>
+            <option value="1">My Bonnie</option>
+            <option value="2">Itsy Bitsy Spider</option>
+            <option value="3">Hot Cross Buns</option>
+            <option value="4">Hush Little Baby</option>
+            <option value="5">Brahms</option>
+            <option value="6">White Noise</option>
+            <option value="7">Crickets</option>
+            <option value="8">Stream</option>
+            <option value="9">Birds</option>
+        </select>
         <button id="lullaby" title="Lullaby abspielen / stoppen">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
             <span class="lbl">Lullaby</span>
@@ -457,6 +499,45 @@
         const v = +b.dataset.nl;
         setNightlight(v === nl ? 0 : v);
     }));
+
+    // RGB colors via the NEW night-light family (0x7d4): swatches with the
+    // app's color names + a free color picker. Clicking the active swatch
+    // again switches the light off.
+    const RGB_CSS = { 0: '#3a4152' };
+    let nlRgbLast = '76 194 255';
+    const rgbBtns = document.querySelectorAll('#nl-rgb .preset');
+
+    function setNightRgb(rgbStr) {
+        if (rgbStr === nlRgbLast && nl) {
+            // second click on the same color -> off
+            setNightlight(0);
+            return;
+        }
+        nlRgbLast = rgbStr;
+        nl = 1;
+        sendCtrl('nightrgb ' + rgbStr);
+        const css = 'rgb(' + rgbStr.split(/\s+/).map(Number).join(',') + ')';
+        nlBtn.querySelector('.lbl').textContent = 'Ein';
+        nlDot.style.background = css;
+        nlDot.style.boxShadow = '0 0 8px ' + css;
+        presets.forEach((b) => b.classList.remove('active'));
+        rgbBtns.forEach((b) => b.classList.toggle('active', b.dataset.rgb === rgbStr));
+    }
+    rgbBtns.forEach((b) => b.addEventListener('click', () => setNightRgb(b.dataset.rgb)));
+    document.getElementById('nl-custom').addEventListener('change', (e) => {
+        const h = e.target.value;
+        setNightRgb([1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(' '));
+    });
+
+    const lullTrack = document.getElementById('lull-track');
+    lullTrack.addEventListener('change', () => {
+        if (lullTrack.value === '') return;
+        sendCtrl('lullaby ' + lullTrack.value);
+        lullPlaying = true;
+        lullBtn.classList.add('active');
+        lullBtn.querySelector('.lbl').textContent = 'Stop';
+        lullTrack.value = '';
+    });
 
     const lullBtn = document.getElementById('lullaby');
     let lullPlaying = false;

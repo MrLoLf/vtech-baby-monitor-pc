@@ -21,7 +21,7 @@ docker run --rm \
     -e LEGACY_LIBS_DIR=/host/private/legacy_libs_tmp/lib/arm64-v8a \
     -e VTECH_LICENSE_OUTPUT=/host/private/LICENSE_KEY.txt \
     -e VTECH_CLOUD_ENV_OUTPUT=/host/private/.env.cloud-generated \
-    -w /host/src/bridge/docker \
+    -w /host/src/bridge/bridge/docker \
     golang:1.23-bookworm \
     bash build-context.sh
 
