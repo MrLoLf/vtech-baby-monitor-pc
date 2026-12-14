@@ -50,6 +50,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind
       # Valgrind runs the same host-native test binary the sanitizers cover,
       # as an independent second opinion on leaks/invalid frees (the ARM
       # bridge process itself can't run under valgrind - qemu-aarch64).
