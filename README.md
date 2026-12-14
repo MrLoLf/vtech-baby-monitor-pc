@@ -17,7 +17,7 @@ your own machine; no third-party cloud services besides VTech's own
 > cloud/app, and the referenced third-party projects are of course not AI.
 
 <p align="center">
-  <img src="docs/images/webview.jpg" alt="Webview with live baby camera feed" width="400">
+  <img src="docs/images/webview.jpg" alt="Webview with live baby camera feed" width="700">
 </p>
 
 ## Features

@@ -6,26 +6,47 @@
     <title>VTech Baby Monitor</title>
     <style>
         :root {
-            --bg: #0e1116;
-            --panel: rgba(255, 255, 255, 0.04);
-            --panel-border: rgba(255, 255, 255, 0.08);
-            --text: #e8ebf0;
-            --text-dim: #8b93a3;
+            --bg: #0b0e14;
+            --panel: rgba(255, 255, 255, 0.045);
+            --panel-border: rgba(255, 255, 255, 0.09);
+            --text: #e9edf4;
+            --text-dim: #8b93a5;
             --accent: #4cc2ff;
+            --accent-soft: rgba(76, 194, 255, 0.16);
             --danger: #ff5470;
             --ok: #3dd68c;
             --warn: #ffc53d;
-            --radius: 14px;
+            --radius: 16px;
         }
         * { box-sizing: border-box; }
         html, body {
             height: 100%;
             margin: 0;
-            background: radial-gradient(1200px 600px at 50% -10%, #1b2330 0%, var(--bg) 55%);
+            background: var(--bg);
             color: var(--text);
             font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+            overflow: hidden;
+        }
+        /* Slowly drifting aurora glow behind everything. */
+        body::before {
+            content: "";
+            position: fixed;
+            inset: -20%;
+            background:
+                radial-gradient(600px 400px at 20% 10%, rgba(76, 194, 255, 0.10), transparent 70%),
+                radial-gradient(700px 500px at 85% 20%, rgba(147, 112, 255, 0.08), transparent 70%),
+                radial-gradient(800px 500px at 50% 100%, rgba(61, 214, 140, 0.05), transparent 70%);
+            animation: drift 26s ease-in-out infinite alternate;
+            pointer-events: none;
+            z-index: 0;
+        }
+        @keyframes drift {
+            from { transform: translate(0, 0) scale(1); }
+            to   { transform: translate(4%, 6%) scale(1.12); }
         }
         main {
+            position: relative;
+            z-index: 1;
             display: flex;
             flex-direction: column;
             gap: 14px;
@@ -33,6 +54,17 @@
             max-width: 1280px;
             margin: 0 auto;
             padding: 18px 20px;
+        }
+        /* Staggered entrance animation */
+        header, #player, #status, #settings {
+            animation: enter 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+        }
+        #player  { animation-delay: 0.08s; }
+        #status  { animation-delay: 0.16s; }
+        #settings{ animation-delay: 0.22s; }
+        @keyframes enter {
+            from { opacity: 0; transform: translateY(14px); }
+            to   { opacity: 1; transform: none; }
         }
         header {
             display: flex;
@@ -55,9 +87,16 @@
             height: 10px;
             border-radius: 50%;
             background: var(--accent);
-            box-shadow: 0 0 10px var(--accent);
+            animation: breathe 3s ease-in-out infinite;
+        }
+        @keyframes breathe {
+            0%, 100% { box-shadow: 0 0 6px var(--accent); opacity: 0.85; }
+            50%      { box-shadow: 0 0 16px var(--accent); opacity: 1; }
         }
         button {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
             font: inherit;
             font-size: 0.9em;
             font-weight: 600;
@@ -67,36 +106,76 @@
             background: var(--panel);
             color: var(--text);
             cursor: pointer;
-            backdrop-filter: blur(8px);
-            transition: background 0.15s, border-color 0.15s, transform 0.1s, box-shadow 0.15s;
+            backdrop-filter: blur(10px);
+            transition: background 0.2s, border-color 0.2s, transform 0.12s, box-shadow 0.25s;
         }
-        button:hover { background: rgba(255, 255, 255, 0.09); }
-        button:active { transform: scale(0.97); }
+        button svg { width: 15px; height: 15px; flex: none; }
+        button:hover {
+            background: rgba(255, 255, 255, 0.09);
+            border-color: rgba(255, 255, 255, 0.18);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+        }
+        button:active { transform: translateY(0) scale(0.97); }
         button.active {
             background: var(--danger);
             border-color: var(--danger);
             color: #fff;
-            box-shadow: 0 0 14px rgba(255, 84, 112, 0.45);
         }
+        /* Talk: red glow pulse + tiny equalizer bars while active. */
         #talk.active { animation: pulse 1.6s ease-in-out infinite; }
         @keyframes pulse {
             0%, 100% { box-shadow: 0 0 8px rgba(255, 84, 112, 0.4); }
-            50%      { box-shadow: 0 0 20px rgba(255, 84, 112, 0.75); }
+            50%      { box-shadow: 0 0 22px rgba(255, 84, 112, 0.8); }
+        }
+        #talk .eq { display: none; align-items: flex-end; gap: 2px; height: 12px; }
+        #talk.active .eq { display: inline-flex; }
+        #talk .eq i {
+            width: 3px;
+            background: #fff;
+            border-radius: 2px;
+            animation: eq 0.9s ease-in-out infinite;
+        }
+        #talk .eq i:nth-child(1) { animation-delay: 0s; }
+        #talk .eq i:nth-child(2) { animation-delay: 0.2s; }
+        #talk .eq i:nth-child(3) { animation-delay: 0.45s; }
+        @keyframes eq {
+            0%, 100% { height: 3px; }
+            50%      { height: 12px; }
+        }
+        /* Mute + lullaby active states keep the accent instead of red. */
+        #mute.active, #lullaby.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #06283d;
+            box-shadow: 0 0 14px var(--accent-soft);
         }
         #player {
+            position: relative;
             flex: 1;
             min-height: 0;
             background: #000;
-            border: 1px solid var(--panel-border);
             border-radius: var(--radius);
             overflow: hidden;
-            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+            border: 1px solid var(--panel-border);
+            box-shadow: 0 16px 50px rgba(0, 0, 0, 0.55);
+            transition: box-shadow 0.3s;
+        }
+        #player:hover { box-shadow: 0 16px 60px rgba(76, 194, 255, 0.10), 0 16px 50px rgba(0, 0, 0, 0.55); }
+        /* Subtle top sheen so the black video doesn't look flat. */
+        #player::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 12%);
+            pointer-events: none;
         }
         #status {
             display: flex;
             align-items: center;
             gap: 8px;
-            padding: 0.5em 0.4em 0;
+            padding: 0.4em 0.4em 0;
             font-size: 0.85em;
             color: var(--text-dim);
         }
@@ -108,18 +187,22 @@
             background: var(--warn);
             transition: background 0.3s;
         }
-        #status.ok::before { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-        #status.err::before { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+        #status.ok::before { background: var(--ok); animation: glow-ok 2.4s ease-in-out infinite; }
+        #status.err::before { background: var(--danger); animation: glow-ok 1.2s ease-in-out infinite; }
+        @keyframes glow-ok {
+            0%, 100% { box-shadow: 0 0 4px currentColor; }
+            50%      { box-shadow: 0 0 10px var(--ok); }
+        }
         #settings {
             display: flex;
             align-items: center;
-            gap: 14px;
+            gap: 16px;
             flex-wrap: wrap;
             padding: 12px 16px;
             border: 1px solid var(--panel-border);
             border-radius: var(--radius);
             background: var(--panel);
-            backdrop-filter: blur(8px);
+            backdrop-filter: blur(10px);
             font-size: 0.9em;
         }
         .field {
@@ -137,17 +220,26 @@
             padding: 0.4em 2em 0.4em 0.8em;
             border: 1px solid var(--panel-border);
             border-radius: 10px;
-            background: #161b24 url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238b93a3' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 0.7em center;
+            background: #151a24 url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238b93a3' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 0.7em center;
             color: var(--text);
             appearance: none;
             cursor: pointer;
-            transition: border-color 0.15s;
+            transition: border-color 0.2s, box-shadow 0.2s;
         }
-        select:hover, select:focus { border-color: var(--accent); outline: none; }
+        select:hover { border-color: rgba(255, 255, 255, 0.2); }
+        select:focus {
+            border-color: var(--accent);
+            outline: none;
+            box-shadow: 0 0 0 3px var(--accent-soft);
+        }
         #cfg-status {
             margin-left: auto;
             font-size: 0.85em;
             color: var(--ok);
+            transition: opacity 0.3s;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation: none !important; transition: none !important; }
         }
     </style>
 </head>
@@ -155,8 +247,15 @@
 <main>
     <header>
         <h1>VTech RM2751</h1>
-        <button id="talk" title="Toggle two-way talk">Talk</button>
-        <button id="mute" title="Mute camera audio">Mute</button>
+        <button id="talk" title="Toggle two-way talk">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+            <span class="eq"><i></i><i></i><i></i></span>
+            <span class="lbl">Talk</span>
+        </button>
+        <button id="mute" title="Mute camera audio">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+            <span class="lbl">Mute</span>
+        </button>
     </header>
     <div id="player"></div>
     <div id="status">connecting…</div>
@@ -178,7 +277,10 @@
                 <option value="2">Aus</option>
             </select>
         </div>
-        <button id="lullaby" title="Lullaby abspielen / stoppen">Lullaby ▶</button>
+        <button id="lullaby" title="Lullaby abspielen / stoppen">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <span class="lbl">Lullaby</span>
+        </button>
         <span id="cfg-status"></span>
     </div>
 </main>
@@ -252,7 +354,7 @@
         fetch(RELAY + '/stop', { method: 'POST' }).catch(() => {});
         talking = false;
         talkBtn.classList.remove('active');
-        talkBtn.textContent = 'Talk';
+        talkBtn.querySelector('.lbl').textContent = 'Talk';
         setStatus('talk stopped');
     }
 
@@ -260,10 +362,10 @@
         if (talking) { stopTalk(); return; }
         talking = true;
         talkBtn.classList.add('active');
-        talkBtn.textContent = '…';
+        talkBtn.querySelector('.lbl').textContent = '…';
         try {
             await startTalk();
-            talkBtn.textContent = 'Stop talk';
+            talkBtn.querySelector('.lbl').textContent = 'Stop talk';
         } catch (e) {
             setStatus('talk failed: ' + e.message, 'err');
             stopTalk();
@@ -274,7 +376,7 @@
     muteBtn.addEventListener('click', () => {
         muted = !muted;
         muteBtn.classList.toggle('active', muted);
-        muteBtn.textContent = muted ? 'Unmute' : 'Mute';
+        muteBtn.querySelector('.lbl').textContent = muted ? 'Unmute' : 'Mute';
         if (player.video) player.video.muted = muted;
     });
 
@@ -312,7 +414,7 @@
     lullBtn.addEventListener('click', () => {
         lullPlaying = !lullPlaying;
         lullBtn.classList.toggle('active', lullPlaying);
-        lullBtn.textContent = lullPlaying ? 'Lullaby ■' : 'Lullaby ▶';
+        lullBtn.querySelector('.lbl').textContent = lullPlaying ? 'Stop' : 'Lullaby';
         sendCtrl(lullPlaying ? 'lullaby 0' : 'lullabystop');
     });
 </script>
