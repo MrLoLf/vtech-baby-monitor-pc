@@ -232,6 +232,29 @@
             outline: none;
             box-shadow: 0 0 0 3px var(--accent-soft);
         }
+        /* Night light toggle + preset circles. */
+        #nl-toggle .nl-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #3a4152;
+            transition: background 0.25s, box-shadow 0.25s;
+        }
+        .presets { display: inline-flex; gap: 8px; margin-left: 2px; }
+        .preset {
+            width: 20px;
+            height: 20px;
+            padding: 0;
+            border-radius: 50%;
+            background: var(--c);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            cursor: pointer;
+            transition: transform 0.15s, box-shadow 0.2s;
+        }
+        .preset:hover { transform: scale(1.18); }
+        .preset.active {
+            box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--c), 0 0 12px var(--c);
+        }
         #cfg-status {
             margin-left: auto;
             font-size: 0.85em;
@@ -261,13 +284,16 @@
     <div id="status">connecting…</div>
     <div id="settings">
         <div class="field">
-            <label for="nightlight">Nachtlicht</label>
-            <select id="nightlight">
-                <option value="0">Aus</option>
-                <option value="1">Gelb</option>
-                <option value="2">Orange</option>
-                <option value="3">Rot</option>
-            </select>
+            <label>Nachtlicht</label>
+            <button id="nl-toggle" title="Nachtlicht an/aus">
+                <span class="nl-dot"></span>
+                <span class="lbl">Aus</span>
+            </button>
+            <span class="presets">
+                <button class="preset" data-nl="1" style="--c:#ffd166" title="Gelb"></button>
+                <button class="preset" data-nl="2" style="--c:#ff9f43" title="Orange"></button>
+                <button class="preset" data-nl="3" style="--c:#ff5470" title="Rot"></button>
+            </span>
         </div>
         <div class="field">
             <label for="nv">Nachtvision</label>
@@ -404,10 +430,33 @@
         cfgTimer = setTimeout(() => { cfgStatus.textContent = ''; }, 3000);
     }
 
-    document.getElementById('nightlight').addEventListener('change',
-        (e) => sendCtrl('night ' + e.target.value));
     document.getElementById('nv').addEventListener('change',
         (e) => sendCtrl('nv ' + e.target.value));
+
+    // Night light: toggle button shows state as text + colored dot,
+    // preset circles for yellow / orange / red. Clicking the active
+    // preset again switches the light off.
+    const NL_NAMES = { 0: 'Aus', 1: 'Gelb', 2: 'Orange', 3: 'Rot' };
+    const NL_CSS   = { 0: '#3a4152', 1: '#ffd166', 2: '#ff9f43', 3: '#ff5470' };
+    let nl = 0, nlLast = 1;
+    const nlBtn = document.getElementById('nl-toggle');
+    const nlDot = nlBtn.querySelector('.nl-dot');
+    const presets = document.querySelectorAll('.preset');
+
+    function setNightlight(v) {
+        nl = v;
+        if (v) nlLast = v;
+        sendCtrl('night ' + v);
+        nlBtn.querySelector('.lbl').textContent = NL_NAMES[v];
+        nlDot.style.background = NL_CSS[v];
+        nlDot.style.boxShadow = v ? '0 0 8px ' + NL_CSS[v] : 'none';
+        presets.forEach((b) => b.classList.toggle('active', +b.dataset.nl === v));
+    }
+    nlBtn.addEventListener('click', () => setNightlight(nl ? 0 : nlLast));
+    presets.forEach((b) => b.addEventListener('click', () => {
+        const v = +b.dataset.nl;
+        setNightlight(v === nl ? 0 : v);
+    }));
 
     const lullBtn = document.getElementById('lullaby');
     let lullPlaying = false;
