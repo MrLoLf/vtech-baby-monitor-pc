@@ -601,16 +601,19 @@ static void ioctlq_push(uint32_t op, const char *pl, int len) {
  * length (>= 0, truncated to bufsz) or -1 on timeout/stop. */
 static int ioctlq_pop(uint32_t *op, char *buf, int bufsz, int timeout_ms) {
   pthread_mutex_lock(&g_iq_mtx);
+  /* Compute ONE absolute deadline: recomputing it per loop iteration would
+   * make cond_timedwait restart on every ETIMEDOUT and never expire. */
+  struct timespec ts;
+  clock_gettime(CLOCK_REALTIME, &ts);
+  ts.tv_sec += timeout_ms / 1000;
+  ts.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
+  if (ts.tv_nsec >= 1000000000L) {
+    ts.tv_sec++;
+    ts.tv_nsec -= 1000000000L;
+  }
   while (g_iq_count == 0 && !g_iq_stop) {
-    struct timespec ts;
-    clock_gettime(CLOCK_REALTIME, &ts);
-    ts.tv_sec += timeout_ms / 1000;
-    ts.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
-    if (ts.tv_nsec >= 1000000000L) {
-      ts.tv_sec++;
-      ts.tv_nsec -= 1000000000L;
-    }
-    pthread_cond_timedwait(&g_iq_cv, &g_iq_mtx, &ts);
+    if (pthread_cond_timedwait(&g_iq_cv, &g_iq_mtx, &ts) == ETIMEDOUT)
+      break;
   }
   if (g_iq_count == 0) {
     pthread_mutex_unlock(&g_iq_mtx);
@@ -952,6 +955,28 @@ static int handle_setting_cmd(talk_ctx_t *ctx, const char *line) {
         if (ok) {
           int rc = ctx->send_ioctl(ctx->av, (uint32_t)op, pl, (int)hl / 2);
           LOG("talk: ctrl 'raw 0x%lx %s' - IOCtrl = %d", op, hexpl, rc);
+          /* Wait up to ~3 s for the reply (conventionally op+1) and dump
+           * the payload so read-only probes are usable. */
+          uint32_t expect = (uint32_t)op + 1;
+          char ibuf[IOCTLQ_PAYLOAD_MAX];
+          for (int i = 0; i < 30; i++) {
+            uint32_t t = 0;
+            int n = ioctlq_pop(&t, ibuf, sizeof(ibuf), 100);
+            if (n < 0)
+              continue;
+            if (t == expect || t == (uint32_t)op) {
+              static const char hx[] = "0123456789abcdef";
+              char hex[2 * IOCTLQ_PAYLOAD_MAX + 1];
+              for (int b = 0; b < n; b++) {
+                hex[b * 2] = hx[(uint8_t)ibuf[b] >> 4];
+                hex[b * 2 + 1] = hx[(uint8_t)ibuf[b] & 15];
+              }
+              hex[2 * n] = 0;
+              LOG("talk: raw reply 0x%x len=%d data=%s", t, n, hex);
+              break;
+            }
+            LOG("talk: raw wait: other IOCtrl type=0x%x len=%d", t, n);
+          }
           return 1;
         }
       }

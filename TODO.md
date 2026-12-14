@@ -8,20 +8,42 @@ Zusätzlich fertig implementiert (noch ohne Live-Test): Recording/Snapshot
 eigene Lullabies, PWA, Multi-Person-Sleep-Analyse, HA-Integration (Doku),
 Bridge-Event-Pump (motion/sound/temp-Pushes) + Firefox-Benachrichtigungen.
 
+## 0. Read-only-Probe-Ergebnisse (2026-12-14)
+
+- RM2751-Firmware antwortet auf **keine** LAN-IOCtrl-GETs (getestet:
+  `0x7ba`, `0x75a`, `0x733`, `0x709`, `0x729` — alles stumm, Video läuft
+  normal, Pushes kommen). GET-Replies aus dem kasoo-Kit gelten nur für
+  dessen Firmware.
+- State ist stattdessen verfügbar über:
+  - **Connect-Sync-Burst**: Die Kamera sendet bei jeder Bridge-Verbindung
+    7 Statusmeldungen (`0x32b`, `0x74c`, `0x7a5`, `0x7b1`, `0x734`, `0x7d7`,
+    `0x736`) — `get params` direkt nach Connect loggt die aktuellen Werte.
+  - **Push-Events**: `0x738` (Temp), `0x1fff` (motion/sound), `0x785`
+    (day/night), `0x7ac` (state).
+- Folge: Alle "Ist via `get ...`"-Schritte unten entfallen; Ist-Werte nur
+  aus dem Connect-Sync-Burst (Bridge-Log beim Start) oder App ablesen.
+- Behoben: `ioctlq_pop`-Timeout lieferte nie zurück (Deadline wurde pro
+  Iteration neu berechnet → `cond_timedwait` lief ewig). Jetzt feste
+  Deadline. `raw`-Kommando dumped Antworten jetzt bis 3 s (nützlich für
+  SET-Probes mit ACK).
+- Nicht probebar per LAN GET → für Feature-Parity entfallen: Luftfeuchte
+  (`0x7ba`), Parent-Unit-Status (`0x75a`), Event-Historie (`0x788/0x789`),
+  Sound-Sensitivität schreiben (0x731 RMW ignoriert sie).
+
 ## 1. Live-Test der Parity-Write-Kommandos
 
-Round-Trip pro Kommando: Ist-Wert lesen (`get ...`), testweise schreiben,
-Original zurückstellen. Betrifft die Kamera direkt → Nutzer muss anwesend
-sein (Lautsprecher/LED/Alarm).
+Round-Trip pro Kommando: Ist-Wert (Connect-Sync-Burst im Bridge-Log bzw.
+App), testweise schreiben, Original zurückstellen. Betrifft die Kamera
+direkt → Nutzer muss anwesend sein (Lautsprecher/LED/Alarm).
 
-- [ ] `vol <0-5>` — Ist=3 (aus `get params`, 0x734) → testen → zurück auf 3
+- [ ] `vol <0-5>` — Ist=3 (Connect-Sync 0x734) → testen → zurück auf 3
 - [ ] `lulltimer <min>` — Ist=30 (1800 s) → testen → zurück auf 30
-- [ ] `led <0|1>` — Ist via `get led` (0x710, int@4=1) → umschalten → zurück
+- [ ] `led <0|1>` — Ist via Connect-Sync / App → umschalten → zurück
 - [ ] `motion <sens> <rec>` — Ist=75 → 50 → zurück auf 75
-- [ ] `sound <0|1>` — Ist via `get sound` (0x7b1) → umschalten → zurück
-- [ ] `tempdet <en> <maxC10> <minC10>` — Ist via `get temp` (0x74c) → testen → zurück
-- [ ] `dst <0|1>` — Ist via `get dst` (0x730) → umschalten → zurück
-- [ ] `quality <1|2>` — Ist via `get quality` (0x323); Achtung: Stream
+- [ ] `sound <0|1>` — Ist via Connect-Sync / App → umschalten → zurück
+- [ ] `tempdet <en> <maxC10> <minC10>` — Ist via Connect-Sync / App → testen → zurück
+- [ ] `dst <0|1>` — Ist via App → umschalten → zurück
+- [ ] `quality <1|2>` — Ist via App; Achtung: Stream
   bricht kurz weg, danach Consumer neu starten
 
 ## 2. Talk-Uplink End-to-End live testen
