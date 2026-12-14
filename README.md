@@ -16,6 +16,10 @@ your own machine; no third-party cloud services besides VTech's own
 > hand-written human code. The hardware (VTech RM2751 camera), the VTech
 > cloud/app, and the referenced third-party projects are of course not AI.
 
+<p align="center">
+  <img src="docs/images/webview.jpg" alt="Webview with live baby camera feed" width="400">
+</p>
+
 ## Features
 
 - 🎥 **Live 1080p H.264 video + audio** in Firefox via a local webview

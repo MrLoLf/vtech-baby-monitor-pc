@@ -1,6 +1,10 @@
 api:
   # Loopback-only: the webview and go2rtc API run on this host.
   listen: "127.0.0.1:1984"
+  # The webview page (port 8090) talks to the API (port 1984). go2rtc's
+  # default origin check compares host:port and would reject the WebSocket;
+  # the listener is loopback-only, so allowing any local origin is safe.
+  origin: "*"
 
 rtsp:
   # 8554 is occupied by another local VM; use a loopback-only alternate so

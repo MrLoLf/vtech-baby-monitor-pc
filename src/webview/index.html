@@ -102,12 +102,17 @@
     </div>
     <div id="status">connecting…</div>
 </main>
-<script type="module" src="./vendor/video-rtc.js"></script>
 <script type="module">
-    const GO2RTC = 'http://localhost:1984';
+    import { VideoRTC } from './vendor/video-rtc.js';
+
+    // go2rtc rejects WS when the origin hostname differs from the API host
+    // (localhost vs 127.0.0.1) -> always match however the page was opened.
+    const GO2RTC = location.protocol + '//' + location.hostname + ':1984';
     const STREAM = 'vtech_baby';
 
-    const player = new VideoRTC();
+    // VideoRTC extends HTMLElement -> must be registered before construction.
+    if (!customElements.get('video-rtc')) customElements.define('video-rtc', VideoRTC);
+    const player = document.createElement('video-rtc');
     player.mode = 'webrtc,mse';
     player.media = 'video,audio';
     player.background = true;

@@ -64,6 +64,7 @@ docker run -d --name vtech-bridge \
     -e VTECH_TALK_RATE="${VTECH_TALK_RATE:-8000}" \
     -v "$TALK_DIR:/chroot/data/local/tmp/talk" \
     -v "$LICENSE:/chroot/data/local/tmp/LICENSE_KEY.txt:ro" \
+    -v "$ROOT/src/bridge/bridge/docker/go2rtc.yaml:/etc/go2rtc/go2rtc.yaml:ro" \
     "${BRIDGE_IMAGE:-vtech-bridge:latest}" >/dev/null
 
 echo "started."
