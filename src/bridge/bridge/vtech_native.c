@@ -905,8 +905,11 @@ static void talk_session(talk_ctx_t *ctx, int cfd) {
   LOG("talk: encoder up (codec=%d rate=%d ch=1 mode=0)", ctx->codec,
       ctx->sample_rate);
 
-  /* Mic PCM fifo - open for read; blocks until the browser side connects. */
-  int pdfd = open(ctx->pcm_fifo, O_RDONLY);
+  /* Mic PCM fifo - O_RDWR so this process counts as a writer and the fifo
+   * never reports EOF between chunks: the browser POSTs every chunk as a
+   * separate open/write/close, and a read-side EOF would end the session
+   * after the first chunk. The session ends on "stop" or ctx->stop only. */
+  int pdfd = open(ctx->pcm_fifo, O_RDWR);
   if (pdfd < 0) {
     LOG("talk: open pcm fifo %s: %s", ctx->pcm_fifo, strerror(errno));
     talk_stop(ctx, free_ch, serv, enc, 1);
@@ -1032,7 +1035,11 @@ static void *talk_thread_fn(void *arg) {
   LOG("talk: thread START (ctrl=%s pcm=%s codec=%d rate=%d)", ctx->ctrl_fifo,
       ctx->pcm_fifo, ctx->codec, ctx->sample_rate);
 
-  int cfd = open(ctx->ctrl_fifo, O_RDONLY | O_NONBLOCK);
+  /* O_RDWR: the relay opens/writes/closes the fifo per command, so a
+   * read-only fd sees EOF after the first command and the thread (with it
+   * the whole bridge stream) dies. With O_RDWR this process is itself a
+   * writer, so the fifo never reports EOF. */
+  int cfd = open(ctx->ctrl_fifo, O_RDWR | O_NONBLOCK);
   if (cfd < 0) {
     LOG("talk: open ctrl fifo %s: %s", ctx->ctrl_fifo, strerror(errno));
     return NULL;
