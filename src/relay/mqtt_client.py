@@ -49,6 +49,7 @@ class MqttClient:
         self.close()
         s = socket.create_connection((self.host, self.port), self.timeout)
         s.settimeout(self.timeout)
+        self._sock = s  # _send/_recv_exact write through self._sock
         flags = 0x02  # clean session
         payload = _enc_str(self.client_id)
         if self.user:

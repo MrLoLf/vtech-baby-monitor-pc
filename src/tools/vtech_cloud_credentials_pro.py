@@ -158,7 +158,11 @@ def _rsa_public_key(spki: bytes) -> tuple[int, int]:
 
 
 def _mgf1(seed: bytes, length: int) -> bytes:
-    out = b"".join(hashlib.sha1(seed + c.to_bytes(4, "big")).digest() for c in range(length // 20 + 1))
+    # SHA-1 here is protocol-mandated (VTech cloud RSA-OAEP-SHA1), not for
+    # security: usedforsecurity=False documents that.
+    out = b"".join(
+        hashlib.sha1(seed + c.to_bytes(4, "big"), usedforsecurity=False).digest()
+        for c in range(length // 20 + 1))
     return out[:length]
 
 
@@ -168,7 +172,8 @@ def rsa_oaep_sha1(spki: bytes, message: bytes, seed: bytes | None = None) -> byt
     k = (n.bit_length() + 7) // 8
     if len(message) > k - 42:
         raise CloudError("the account email and password are too long to send")
-    db = hashlib.sha1(b"").digest() + b"\x00" * (k - len(message) - 42) + b"\x01" + message
+    db = (hashlib.sha1(b"", usedforsecurity=False).digest()
+          + b"\x00" * (k - len(message) - 42) + b"\x01" + message)
     seed = seed if seed is not None else os.urandom(20)
     masked_db = bytes(a ^ b for a, b in zip(db, _mgf1(seed, k - 21)))
     masked_seed = bytes(a ^ b for a, b in zip(seed, _mgf1(masked_db, 20)))

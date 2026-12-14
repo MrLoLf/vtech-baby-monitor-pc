@@ -52,7 +52,7 @@ def main():
         req = urllib.request.Request(args.relay + path,
                                      data=body if body is not None else b"",
                                      method="POST")
-        with urllib.request.urlopen(req, timeout=5) as r:
+        with urllib.request.urlopen(req, timeout=5) as r:  # nosec B310: relay URL is local-only
             return r.status
 
     if args.start:

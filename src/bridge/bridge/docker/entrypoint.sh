@@ -21,7 +21,7 @@ dnsmasq --keep-in-foreground \
         2>&1 | sed 's/^/[dnsmasq] /' &
 
 # Wait for it to actually be listening
-for i in 1 2 3 4 5 6 7 8 9 10; do
+for _ in 1 2 3 4 5 6 7 8 9 10; do
     if ss -lnu sport = :53 2>/dev/null | grep -q '127.0.0.1'; then
         echo "[entrypoint] dnsmasq up"
         break

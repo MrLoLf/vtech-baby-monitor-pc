@@ -27,16 +27,20 @@ mkdir -p "$TALK_DIR"
 rm -f "$TALK_DIR/talk-ctrl" "$TALK_DIR/talk-pcm"
 mkfifo -m 666 "$TALK_DIR/talk-ctrl" "$TALK_DIR/talk-pcm"
 
+set -a
 # shellcheck disable=SC1090
-set -a; . "$CREDS"; set +a
+. "$CREDS"
+set +a
 
 if have_systemd; then
     systemctl --user start vtech-talk-relay.service vtech-webview.service
     # Optional daemons (installed via scripts/install-services.sh): start
     # them when their unit exists, skip silently otherwise.
     for u in vtech-telemetry vtech-automations; do
-        systemctl --user list-unit-files "$u.service" 2>/dev/null |
-            grep -q "^$u.service" && systemctl --user start "$u.service" || true
+        if systemctl --user list-unit-files "$u.service" 2>/dev/null |
+                grep -q "^$u.service"; then
+            systemctl --user start "$u.service"
+        fi
     done
 else
     # No systemd (e.g. WSL1, containers): run all helpers in background.

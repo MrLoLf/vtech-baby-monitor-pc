@@ -129,14 +129,14 @@ find_android_tool() {
 
 APKSIGNER=${APKSIGNER:-$(find_android_tool apksigner)}
 AAPT=${AAPT:-$(find_android_tool aapt)}
-[ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ] || {
+if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
     echo "Android SDK apksigner is required to verify downloaded APKs" >&2
     exit 2
-}
-[ -n "$AAPT" ] && [ -x "$AAPT" ] || {
+fi
+if [ -z "$AAPT" ] || [ ! -x "$AAPT" ]; then
     echo "Android SDK aapt is required to verify APK package identity" >&2
     exit 2
-}
+fi
 
 # SHA-256 certificate digests for the official legacy and Pro applications.
 # An explicit environment override supports a future verified signer rotation.
