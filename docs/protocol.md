@@ -62,7 +62,12 @@ Audio format:
 
 - `readelf --use-dynamic` + custom symbol/disasm helpers for the legacy
   section-header-less ELF libs.
-- Reference opcode docs: kasoo-vtech LAN kit (`0x7a2`, `0x735`, `0x715`,
-  `talkback()` frame flags).
+- Reference opcode docs: [Kasoo/vtech_baby](https://github.com/Kasoo/vtech_baby)
+  LAN kit (Apache-2.0) — `0x7a2`, `0x735`, `0x715`, `talkback()` frame
+  flags.
 - Speaker sanity check: IOCtrl melody playback (temporary test feature,
   since removed).
+
+> Proprietary VTech/Cams SDK libraries from the Baby Pro APK are used at
+> runtime on the author's own device but are intentionally **not** part of
+> this repository. See the README credits section.

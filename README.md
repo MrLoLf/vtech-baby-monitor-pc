@@ -83,16 +83,34 @@ bionic-rootfs/ Android bionic chroot used to build/run the bridge (gitignored)
 archive/       RE work-in-progress material, APKs, reference repos (gitignored)
 ```
 
-## Credits & license
+## Credits, licenses & third-party material
 
-- Bridge base: [Termina1/vtech-vm901-home-assistant](https://github.com/Termina1/vtech-vm901-home-assistant) (MIT)
-- Protocol references: kasoo-vtech LAN kit docs, VTech Baby Pro app (reverse
-  engineering, personal use only)
-- [go2rtc](https://github.com/AlexxIT/go2rtc) (MIT) for WebRTC serving
+This project is built on the work of others — all components keep their
+own licenses:
 
-This repository's own code: MIT (see [LICENSE](LICENSE)). Third-party
-components keep their own licenses; see
-`src/bridge/THIRD_PARTY_NOTICES.md` and `src/bridge/NOTICE.md`.
+| Component | Source | License | Role here |
+|---|---|---|---|
+| Bridge base | [Termina1/vtech-vm901-home-assistant](https://github.com/Termina1/vtech-vm901-home-assistant) | MIT | Go+cgo TUTK bridge (heavily modified fork, see `src/bridge/`) |
+| WebRTC serving | [go2rtc](https://github.com/AlexxIT/go2rtc) | MIT | serves H.264/AAC to the browser |
+| Protocol research | [Kasoo/vtech_baby](https://github.com/Kasoo/vtech_baby) | Apache-2.0 | LAN-kit opcode docs (`0x7a2`, `0x735`, `0x715`, talkback frame format) |
+| Prior art | [JonGilmore/vtech-baby-pro-bridge](https://github.com/JonGilmore/vtech-baby-pro-bridge), [rinosaur681/vtech-baby-pro-bridge](https://github.com/rinosaur681/vtech-baby-pro-bridge) | – | credential-recovery scripting references |
+
+**Not distributed (proprietary, required from your own device/app):**
+
+- VTech/Cams TUTK SDK libraries (`libTUTKGlobalAPIs.so`, `libIOTCAPIs.so`,
+  `libAVAPIs.so`, `libMediaConvert.so`, `libsecrets.so`) — extracted from
+  the VTech Baby Pro APK for interoperability with your own camera; they
+  are **not** part of this repository and must not be redistributed.
+- The Baby Pro APK/XAPK and Android system images.
+- Your camera credentials, QR-code authkey and license key.
+
+`libsodium` (ISC) is only used as a build-time dependency of the extracted
+SDK libs and is likewise not redistributed here.
+
+This repository's own code: MIT (see [LICENSE](LICENSE)). See also
+`src/bridge/NOTICE.md` and `src/bridge/THIRD_PARTY_NOTICES.md` for the
+upstream fork's notices.
 
 VTech, Baby Care and RM2751 are trademarks of VTech Electronics Ltd. This
-project is not affiliated with or endorsed by VTech.
+project is not affiliated with or endorsed by VTech. It is published for
+personal, interoperability purposes with devices the author owns.
