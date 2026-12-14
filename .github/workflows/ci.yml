@@ -46,6 +46,20 @@ jobs:
              test_vtech_native.c -o test_vtech_native -ldl
           ./test_vtech_native
 
+  c-valgrind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Valgrind runs the same host-native test binary the sanitizers cover,
+      # as an independent second opinion on leaks/invalid frees (the ARM
+      # bridge process itself can't run under valgrind - qemu-aarch64).
+      - name: Build + run C unit tests under Valgrind
+        working-directory: src/bridge/bridge
+        run: |
+          cc -std=gnu11 -g -O0 -pthread test_vtech_native.c -o test_vtech_native -ldl
+          valgrind --leak-check=full --errors-for-leak-kinds=definite \
+                   --error-exitcode=99 ./test_vtech_native
+
   shellcheck:
     runs-on: ubuntu-latest
     steps:

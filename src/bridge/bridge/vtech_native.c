@@ -147,6 +147,10 @@ typedef int (*crypto_aead_chacha20poly1305_ietf_decrypt_fn)(
     exit(1);                                                                   \
   } while (0)
 
+/* Max frame size for avRecvFrame/decrypt_frame: 5 MiB covers the camera's
+ * full-HD IDR frames with plenty of headroom. */
+#define FRAME_BUF_SIZE (5 * 1024 * 1024)
+
 static void *xdlopen(const char *path) {
   void *h = dlopen(path, RTLD_NOW | RTLD_GLOBAL);
   if (!h)
@@ -694,6 +698,28 @@ static int wait_ioctl(talk_ctx_t *ctx, uint32_t expect, char *ibuf, int ibsz,
   return -1;
 }
 
+/* Pop up to `iters` x 50 ms from the event-pump queue and log every reply
+ * (first 24 payload bytes, hex). Used after steps that are expected to make
+ * the camera answer something unsolicited (SPEAKERSTART, avServStartEx,
+ * baseline). Returns the number of replies logged. */
+static int drain_log_ioctl(const char *tag, int iters) {
+  int seen = 0;
+  char ibuf[IOCTLQ_PAYLOAD_MAX];
+  for (int i = 0; i < iters; i++) {
+    uint32_t t = 0;
+    int n = ioctlq_pop(&t, ibuf, sizeof(ibuf), 50);
+    if (n <= 0)
+      continue;
+    char hx[64] = {0};
+    int hn = n > 24 ? 24 : n;
+    for (int k = 0; k < hn; k++)
+      sprintf(hx + k * 2, "%02x", (uint8_t)ibuf[k]);
+    LOG("talk: %s type=0x%x len=%d payload=%s", tag, t, n, hx);
+    seen++;
+  }
+  return seen;
+}
+
 /* Read-modify-write of the consolidated params: GET 0x733 (reply 0x734 =
  * 9x int32: @0 tempC @4 track @8 tempF @12 lullaby timer s @16 sound sens
  * @20 speaker volume @24 motion sens @28 opaque @32 flag), then SET 0x731
@@ -770,6 +796,57 @@ static int handle_get_cmd(talk_ctx_t *ctx, const char *name) {
     return 1;
   }
   LOG("talk: ctrl 'get %s' - unknown target", name);
+  return 1;
+}
+
+/* Generic probe: "raw <opcode-hex> <payload-hex>" - for live-testing opcode
+ * shapes that are not yet characterised (relay whitelist limits usage).
+ * Sends the IOCtrl, then waits up to ~3 s for the reply (conventionally
+ * op+1, but some firmware echoes op) and hex-dumps its payload.
+ * Returns 1 if the line was a raw probe (sent or rejected), 0 otherwise. */
+static int handle_raw_probe(talk_ctx_t *ctx, const char *line) {
+  char hexop[16], hexpl[129] = {0};
+  if (sscanf(line, "raw %15s %128s", hexop, hexpl) != 2)
+    return 0;
+  long op = strtol(hexop, NULL, 16);
+  size_t hl = strlen(hexpl);
+  if (op < 0 || op > 0xFFFFFFFFL || hl == 0 || hl > 128 || (hl % 2) != 0) {
+    LOG("talk: ctrl '%s' - raw: bad opcode/payload", line);
+    return 1;
+  }
+  uint8_t pl[64];
+  for (size_t i = 0; i < hl / 2; i++) {
+    char byte[3] = {hexpl[i * 2], hexpl[i * 2 + 1], 0};
+    char *end = NULL;
+    long bv = strtol(byte, &end, 16);
+    if (end != byte + 2 || bv < 0 || bv > 255) {
+      LOG("talk: ctrl '%s' - raw: bad opcode/payload", line);
+      return 1;
+    }
+    pl[i] = (uint8_t)bv;
+  }
+  int rc = ctx->send_ioctl(ctx->av, (uint32_t)op, pl, (int)hl / 2);
+  LOG("talk: ctrl 'raw 0x%lx %s' - IOCtrl = %d", op, hexpl, rc);
+  uint32_t expect = (uint32_t)op + 1;
+  char ibuf[IOCTLQ_PAYLOAD_MAX];
+  for (int i = 0; i < 30; i++) {
+    uint32_t t = 0;
+    int n = ioctlq_pop(&t, ibuf, sizeof(ibuf), 100);
+    if (n < 0)
+      continue;
+    if (t == expect || t == (uint32_t)op) {
+      static const char hx[] = "0123456789abcdef";
+      char hex[2 * IOCTLQ_PAYLOAD_MAX + 1];
+      for (int b = 0; b < n; b++) {
+        hex[b * 2] = hx[(uint8_t)ibuf[b] >> 4];
+        hex[b * 2 + 1] = hx[(uint8_t)ibuf[b] & 15];
+      }
+      hex[2 * n] = 0;
+      LOG("talk: raw reply 0x%x len=%d data=%s", t, n, hex);
+      break;
+    }
+    LOG("talk: raw wait: other IOCtrl type=0x%x len=%d", t, n);
+  }
   return 1;
 }
 
@@ -931,59 +1008,9 @@ static int handle_setting_cmd(talk_ctx_t *ctx, const char *line) {
       return 1;
     }
   }
-  /* Generic probe: raw <opcode-hex> <payload-hex> - for live-testing opcode
-   * shapes that are not yet characterised (relay whitelist limits usage). */
-  {
-    char hexop[16], hexpl[129] = {0};
-    if (sscanf(line, "raw %15s %128s", hexop, hexpl) == 2) {
-      long op = strtol(hexop, NULL, 16);
-      size_t hl = strlen(hexpl);
-      if (op >= 0 && op <= 0xFFFFFFFFL && hl > 0 && hl <= 128 &&
-          (hl % 2) == 0) {
-        uint8_t pl[64];
-        int ok = 1;
-        for (size_t i = 0; i < hl / 2; i++) {
-          char byte[3] = {hexpl[i * 2], hexpl[i * 2 + 1], 0};
-          char *end = NULL;
-          long bv = strtol(byte, &end, 16);
-          if (end != byte + 2 || bv < 0 || bv > 255) {
-            ok = 0;
-            break;
-          }
-          pl[i] = (uint8_t)bv;
-        }
-        if (ok) {
-          int rc = ctx->send_ioctl(ctx->av, (uint32_t)op, pl, (int)hl / 2);
-          LOG("talk: ctrl 'raw 0x%lx %s' - IOCtrl = %d", op, hexpl, rc);
-          /* Wait up to ~3 s for the reply (conventionally op+1) and dump
-           * the payload so read-only probes are usable. */
-          uint32_t expect = (uint32_t)op + 1;
-          char ibuf[IOCTLQ_PAYLOAD_MAX];
-          for (int i = 0; i < 30; i++) {
-            uint32_t t = 0;
-            int n = ioctlq_pop(&t, ibuf, sizeof(ibuf), 100);
-            if (n < 0)
-              continue;
-            if (t == expect || t == (uint32_t)op) {
-              static const char hx[] = "0123456789abcdef";
-              char hex[2 * IOCTLQ_PAYLOAD_MAX + 1];
-              for (int b = 0; b < n; b++) {
-                hex[b * 2] = hx[(uint8_t)ibuf[b] >> 4];
-                hex[b * 2 + 1] = hx[(uint8_t)ibuf[b] & 15];
-              }
-              hex[2 * n] = 0;
-              LOG("talk: raw reply 0x%x len=%d data=%s", t, n, hex);
-              break;
-            }
-            LOG("talk: raw wait: other IOCtrl type=0x%x len=%d", t, n);
-          }
-          return 1;
-        }
-      }
-      LOG("talk: ctrl '%s' - raw: bad opcode/payload", line);
-      return 1;
-    }
-  }
+  /* Generic probe: raw <opcode-hex> <payload-hex> (see handle_raw_probe). */
+  if (handle_raw_probe(ctx, line))
+    return 1;
   return 0;
 }
 
@@ -1007,24 +1034,10 @@ static void talk_session(talk_ctx_t *ctx, int cfd) {
   /* Optional baseline drain (VTECH_TALK_PRE_DRAIN=<sec>): log whatever IOCtrl
    * the camera has queued BEFORE we send SPEAKERSTART, to tell unsolicited
    * notifications apart from real SPEAKERSTART replies. */
-  {
-    const char *pd = getenv("VTECH_TALK_PRE_DRAIN");
-    if (pd && atoi(pd) > 0) {
-      char ibuf[512];
-      int iters = atoi(pd) * 20;
-      LOG("talk: pre-drain %ds of IOCtrl queue:", atoi(pd));
-      for (int i = 0; i < iters; i++) {
-        uint32_t t = 0;
-        int n = ioctlq_pop(&t, ibuf, sizeof(ibuf), 50);
-        if (n > 0) {
-          char hx[128] = {0};
-          int hn = n > 24 ? 24 : n;
-          for (int k = 0; k < hn; k++)
-            sprintf(hx + k * 2, "%02x", (uint8_t)ibuf[k]);
-          LOG("talk: PRE queue type=0x%x len=%d payload=%s", t, n, hx);
-        }
-      }
-    }
+  const char *pd = getenv("VTECH_TALK_PRE_DRAIN");
+  if (pd && atoi(pd) > 0) {
+    LOG("talk: pre-drain %ds of IOCtrl queue:", atoi(pd));
+    drain_log_ioctl("PRE queue", atoi(pd) * 20);
   }
 
   int free_ch = get_free_ch(ctx->sid);
@@ -1082,21 +1095,7 @@ static void talk_session(talk_ctx_t *ctx, int cfd) {
     LOG("talk: avSendIOCtrl(0x350 SPEAKERSTART, 8B) = %d", rc);
 
     /* Drain any IOCtrl the camera answers SPEAKERSTART with (~1s). */
-    {
-      char ibuf[512];
-      for (int i = 0; i < 20; i++) {
-        uint32_t t = 0;
-        int n = ioctlq_pop(&t, ibuf, sizeof(ibuf), 50);
-        if (n > 0) {
-          char hx[128] = {0};
-          int hn = n > 24 ? 24 : n;
-          for (int k = 0; k < hn; k++)
-            sprintf(hx + k * 2, "%02x", (uint8_t)ibuf[k]);
-          LOG("talk: camera IOCtrl reply type=0x%x len=%d payload=%s", t, n,
-              hx);
-        }
-      }
-    }
+    drain_log_ioctl("camera IOCtrl reply", 20);
   }
 
   /* listen_first: send SPEAKERSTART from a helper thread while this thread
@@ -1139,55 +1138,42 @@ static void talk_session(talk_ctx_t *ctx, int cfd) {
      * json_request. NULLs -> DTLS AUTH_FAIL (-20041) on this camera. */
     void *cb[8];
   } TalkServStartIn;
-  TalkServStartIn sin;
-  memset(&sin, 0, sizeof(sin));
-  sin.size = 0x60;
-  sin.session = (uint32_t)ctx->sid;
-  sin.channel = (uint8_t)free_ch;
-  sin.timeout = 30;
-  sin.server_type = 0;
-  sin.resend = 0;
-  sin.security = 1;
+  TalkServStartIn cfg;
+  memset(&cfg, 0, sizeof(cfg));
+  cfg.size = 0x60;
+  cfg.session = (uint32_t)ctx->sid;
+  cfg.channel = (uint8_t)free_ch;
+  cfg.timeout = 30;
+  cfg.server_type = 0;
+  cfg.resend = 0;
+  cfg.security = 1;
   g_talk_pwd = ctx->password ? ctx->password : "";
   int noauth = getenv("VTECH_TALK_NOAUTH") && atoi(getenv("VTECH_TALK_NOAUTH"));
   if (noauth) {
     LOG("talk: VTECH_TALK_NOAUTH=1 - NULL callbacks");
   } else {
-    sin.cb[0] = (void *)talk_pwd_auth;
-    sin.cb[1] = (void *)talk_pwd_auth;
-    sin.cb[2] = (void *)talk_token_request;
-    sin.cb[3] = (void *)talk_token_delete;
-    sin.cb[4] = (void *)talk_identity_array;
-    sin.cb[5] = (void *)talk_ability;
-    sin.cb[6] = (void *)talk_change_password;
-    sin.cb[7] = (void *)talk_json;
+    cfg.cb[0] = (void *)talk_pwd_auth;
+    cfg.cb[1] = (void *)talk_pwd_auth;
+    cfg.cb[2] = (void *)talk_token_request;
+    cfg.cb[3] = (void *)talk_token_delete;
+    cfg.cb[4] = (void *)talk_identity_array;
+    cfg.cb[5] = (void *)talk_ability;
+    cfg.cb[6] = (void *)talk_change_password;
+    cfg.cb[7] = (void *)talk_json;
   }
   uint8_t sout[0x110];
   memset(sout, 0, sizeof(sout));
   *(uint32_t *)sout = 0x110;
   struct timespec ts0, ts1;
   clock_gettime(CLOCK_MONOTONIC, &ts0);
-  int serv = serv_start_ex(&sin, sout);
+  int serv = serv_start_ex(&cfg, sout);
   clock_gettime(CLOCK_MONOTONIC, &ts1);
   LOG("talk: avServStartEx(ch=%d) = %d after %d ms", free_ch, serv,
       (int)((ts1.tv_sec - ts0.tv_sec) * 1000 +
             (ts1.tv_nsec - ts0.tv_nsec) / 1000000));
 
   /* Drain IOCtrl replies that arrived while we were blocked (~1s). */
-  {
-    char ibuf[512];
-    for (int i = 0; i < 20; i++) {
-      uint32_t t = 0;
-      int n = ioctlq_pop(&t, ibuf, sizeof(ibuf), 50);
-      if (n > 0) {
-        char hx[128] = {0};
-        int hn = n > 24 ? 24 : n;
-        for (int k = 0; k < hn; k++)
-          sprintf(hx + k * 2, "%02x", (uint8_t)ibuf[k]);
-        LOG("talk: post IOCtrl type=0x%x len=%d payload=%s", t, n, hx);
-      }
-    }
-  }
+  drain_log_ioctl("post IOCtrl", 20);
   if (serv < 0) {
     LOG("talk: serv start failed - releasing channel %d", free_ch);
     talk_stop(ctx, free_ch, -1, NULL, 0);
@@ -2130,8 +2116,8 @@ int vtech_bridge_run(const char *uid, const char *password, int duration) {
 
   /* 8) Receive frames and decrypt. */
   LOG("=== receiving frames for %d s ===", duration);
-  char *buf = malloc(5 * 1024 * 1024);
-  uint8_t *ptbuf = malloc(5 * 1024 * 1024);
+  char *buf = malloc(FRAME_BUF_SIZE);
+  uint8_t *ptbuf = malloc(FRAME_BUF_SIZE);
   char info[24];
   uint32_t idx = 0;
   uint32_t frame_no = 0;
@@ -2140,7 +2126,7 @@ int vtech_bridge_run(const char *uid, const char *password, int duration) {
   int last_err = 0;
   time_t start = time(NULL);
   while (duration == 0 || time(NULL) - start < duration) {
-    rc = recv_frame(av, buf, 5 * 1024 * 1024, NULL, NULL, info, 24, &idx,
+    rc = recv_frame(av, buf, FRAME_BUF_SIZE, NULL, NULL, info, 24, &idx,
                     &frame_no);
     if (rc < 0) {
       err_count++;
@@ -2158,7 +2144,7 @@ int vtech_bridge_run(const char *uid, const char *password, int duration) {
     /* Encrypted frames are always >= 60 bytes (key+nonce+tag minimum).
      * Smaller frames are banner-mode passthrough (or impossible). */
     if (cc.ready && rc >= 60) {
-      int n = decrypt_frame(&cc, (uint8_t *)buf, rc, ptbuf, 5 * 1024 * 1024);
+      int n = decrypt_frame(&cc, (uint8_t *)buf, rc, ptbuf, FRAME_BUF_SIZE);
       if (n >= 0) {
         out_buf = ptbuf;
         out_len = n;
