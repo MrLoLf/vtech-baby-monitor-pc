@@ -175,8 +175,8 @@ def rsa_oaep_sha1(spki: bytes, message: bytes, seed: bytes | None = None) -> byt
     db = (hashlib.sha1(b"", usedforsecurity=False).digest()
           + b"\x00" * (k - len(message) - 42) + b"\x01" + message)
     seed = seed if seed is not None else os.urandom(20)
-    masked_db = bytes(a ^ b for a, b in zip(db, _mgf1(seed, k - 21)))
-    masked_seed = bytes(a ^ b for a, b in zip(seed, _mgf1(masked_db, 20)))
+    masked_db = bytes(a ^ b for a, b in zip(db, _mgf1(seed, k - 21), strict=False))
+    masked_seed = bytes(a ^ b for a, b in zip(seed, _mgf1(masked_db, 20), strict=False))
     return pow(int.from_bytes(b"\x00" + masked_seed + masked_db, "big"), e, n).to_bytes(k, "big")
 
 
@@ -338,7 +338,7 @@ def render(cameras: Sequence[Camera], fmt: str) -> str:
         return "\n\n".join(blocks)
     rows = [("Camera", "UID", "AV password"), *((c.name or "-", c.uid, c.av_password) for c in cameras)]
     widths = [max(len(r[i]) for r in rows) for i in range(3)]
-    return "\n".join("  ".join(v.ljust(w) for v, w in zip(r, widths)).rstrip() for r in rows)
+    return "\n".join("  ".join(v.ljust(w) for v, w in zip(r, widths, strict=False)).rstrip() for r in rows)
 
 
 def main(argv: Sequence[str] | None = None, transport: Transport = urllib_transport) -> int:

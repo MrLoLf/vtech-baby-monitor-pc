@@ -97,6 +97,20 @@ def docker_logs_since(since_iso):
     return lines
 
 
+def parse_log_line(ts, line):
+    """Extract (sample, event) from one docker log line; either may be None.
+    sample = {"tempC": int, ..., "ts": ts}, event = {"ts": ts, "raw": str}."""
+    sample = event = None
+    m = PARAMS_RE.search(line)
+    if m:
+        sample = {k: int(v) for k, v in m.groupdict().items()}
+        sample["ts"] = ts
+    ev = EVENT_RE.search(line)
+    if ev:
+        event = {"ts": ts, "raw": ev.group("rest").strip()}
+    return sample, event
+
+
 def main():
     os.makedirs(TELEM_DIR, exist_ok=True)
     telem_path = os.path.join(TELEM_DIR, "telemetry.jsonl")
@@ -129,19 +143,15 @@ def main():
             if ts <= last_ts:
                 continue
             last_ts = ts
-            m = PARAMS_RE.search(line)
-            if m:
-                sample = {k: int(v) for k, v in m.groupdict().items()}
-                sample["ts"] = ts
+            sample, event = parse_log_line(ts, line)
+            if sample:
                 with open(telem_path, "a") as f:
                     f.write(json.dumps(sample) + "\n")
                 new_samples += 1
                 if mqtt is not None:
                     _mqtt_publish(mqtt, MQTT_TOPIC, sample)
                 log(f"sample tempC={sample['tempC']} (total file rows kept)")
-            ev = EVENT_RE.search(line)
-            if ev:
-                event = {"ts": ts, "raw": ev.group("rest").strip()}
+            if event:
                 with open(events_path, "a") as f:
                     f.write(json.dumps(event) + "\n")
                 if mqtt is not None:

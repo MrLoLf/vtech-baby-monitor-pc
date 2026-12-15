@@ -71,7 +71,9 @@ def frame_iter(path, fps, width):
 # ------------------------------------------------------------- blob logic --
 
 def denoise(mask):
-    """3x3 dilate then erode via numpy shifts (removes isolated pixels)."""
+    """3x3 dilate+erode (opening) plus isolated-pixel removal: a pixel is
+    kept only if at least 2 of its 8 neighbours are set (kills sensor
+    speckle; solid blobs survive)."""
     def shift(a, dy, dx):
         out = np.zeros_like(a)
         ys, xs = slice(max(dy, 0), a.shape[0] + min(dy, 0)), \
@@ -87,7 +89,14 @@ def denoise(mask):
     for dy in (-1, 0, 1):
         for dx in (-1, 0, 1):
             e &= shift(d, dy, dx)
-    return e
+    # isolated-pixel removal (opening alone keeps single pixels)
+    n = np.zeros_like(e, dtype=np.int16)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy == 0 and dx == 0:
+                continue
+            n += shift(e, dy, dx)
+    return e & (n >= 2)
 
 
 def label(mask):
@@ -110,7 +119,7 @@ def label(mask):
     labels = np.zeros((h, w), dtype=np.int32)
     nxt = 1
     ys, xs = np.nonzero(mask)
-    for y, x in zip(ys, xs):
+    for y, x in zip(ys, xs, strict=False):
         neigh = []
         for dy, dx in ((-1, -1), (-1, 0), (-1, 1), (0, -1)):
             ny, nx = y + dy, x + dx
@@ -127,7 +136,7 @@ def label(mask):
                 union(m, n)
     # collect
     groups = {}
-    for y, x in zip(ys, xs):
+    for y, x in zip(ys, xs, strict=False):
         r = find(labels[y, x])
         g = groups.setdefault(r, [0, 0, 0, h, w, 0, 0])
         g[0] += 1
@@ -206,7 +215,7 @@ def analyze(path, fps, thresh, min_area, width, jsonl_path):
             out.append([b for b in label(mask) if b["area"] >= min_area])
         return out
 
-    for i, frame in frame_iter(path, fps, width):
+    for _i, frame in frame_iter(path, fps, width):
         chunk.append(frame)
         n += 1
         if len(chunk) >= CHUNK:

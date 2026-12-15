@@ -34,7 +34,7 @@ import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import parse_qs, urlparse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TALK_DIR = os.environ.get(
@@ -254,7 +254,7 @@ class Handler(BaseHTTPRequestHandler):
                         lines = f.readlines()
                 except FileNotFoundError:
                     lines = []
-                body = ("[" + ",".join(l.strip() for l in lines[-limit:]) + "]").encode()
+                body = ("[" + ",".join(ln.strip() for ln in lines[-limit:]) + "]").encode()
                 self._reply(200, body, "application/json")
             elif u.path == "/music/status":
                 body = json.dumps(MUSIC.status()).encode()
@@ -264,7 +264,7 @@ class Handler(BaseHTTPRequestHandler):
                 limit = min(int(qs.get("limit", ["100"])[0]), 5000)
                 try:
                     with open(EVENTS_PATH) as f:
-                        lines = [l for l in f.read().splitlines() if l.strip()]
+                        lines = [ln for ln in f.read().splitlines() if ln.strip()]
                 except FileNotFoundError:
                     lines = []
                 total = len(lines)
@@ -272,9 +272,9 @@ class Handler(BaseHTTPRequestHandler):
                 # Tag each event with its absolute line index so clients can
                 # tell new events (index > highest seen) from old ones.
                 objs = []
-                for off, l in enumerate(tail):
+                for off, ln in enumerate(tail):
                     try:
-                        ev = json.loads(l)
+                        ev = json.loads(ln)
                     except ValueError:
                         continue
                     ev["i"] = total - len(tail) + off

@@ -113,7 +113,7 @@ class MqttClient:
             out.append(b)
             if n == 0:
                 break
-        self._sock.write(bytes([cmd]) + bytes(out) + body)
+        self._sock.sendall(bytes([cmd]) + bytes(out) + body)
 
     def _recv_exact(self, n: int) -> bytes:
         buf = b""

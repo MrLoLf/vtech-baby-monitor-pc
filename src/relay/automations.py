@@ -66,9 +66,62 @@ def load_rules():
         return []
 
 
+def fire_schedule(rules, now, hm, dow, last_fire, write=None):
+    """Schedule triggers due at local time hm/day-of-week dow. Returns the
+    list of fired commands. `last_fire` maps rule index -> last fire time."""
+    write = write or write_ctrl
+    fired = []
+    for i, r in enumerate(rules):
+        if not r.get("enabled", True):
+            continue
+        cmd = r.get("cmd", "")
+        if not CMD_RE.match(cmd):
+            continue
+        if r.get("time") != hm or "event" in r:
+            continue
+        days = r.get("days")
+        if days and dow.lower() not in [d.lower() for d in days]:
+            continue
+        if now - last_fire.get(i, 0) < 90:
+            continue  # already fired this minute
+        last_fire[i] = now
+        if write(cmd):
+            log(f"scheduled '{r.get('name', i)}' -> {cmd}")
+            fired.append(cmd)
+    return fired
+
+
+def fire_events(rules, chunk, last_fire, now=None, write=None):
+    """Event triggers for raw events.jsonl lines (`chunk`). Returns the list
+    of fired commands. `last_fire` maps ("e", rule index) -> last fire time."""
+    write = write or write_ctrl
+    now = time.time() if now is None else now
+    fired = []
+    for line in chunk.splitlines():
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        kind = ev.get("event") or _guess_event(ev.get("raw", ""))
+        for i, r in enumerate(rules):
+            if not r.get("enabled", True) or r.get("event") != kind:
+                continue
+            cd = int(r.get("cooldown_sec", 300))
+            if now - last_fire.get(("e", i), 0) < cd:
+                continue
+            cmd = r.get("cmd", "")
+            if not CMD_RE.match(cmd):
+                continue
+            last_fire[("e", i)] = now
+            if write(cmd):
+                log(f"event '{kind}' -> {cmd}")
+                fired.append(cmd)
+    return fired
+
+
 def main():
     log(f"watching {RULES_PATH}")
-    last_fire = {}       # rule index -> monotonic time of last fire
+    last_fire = {}       # rule index -> time of last fire
     last_event_pos = 0   # byte offset into events.jsonl
     rules_mtime = 0.0
     rules = []
@@ -86,26 +139,7 @@ def main():
         now = time.time()
         hm = time.strftime("%H:%M", time.localtime(now))
         dow = time.strftime("%a").lower()
-
-        for i, r in enumerate(rules):
-            if not r.get("enabled", True):
-                continue
-            cmd = r.get("cmd", "")
-            if not CMD_RE.match(cmd):
-                continue
-            # --- schedule trigger ---
-            if r.get("time") == hm and "event" not in r:
-                days = r.get("days")
-                if days and dow not in [d.lower() for d in days]:
-                    continue
-                if now - last_fire.get(i, 0) < 90:
-                    continue  # already fired this minute
-                last_fire[i] = now
-                if write_ctrl(cmd):
-                    log(f"scheduled '{r.get('name', i)}' -> {cmd}")
-            # --- event trigger ---
-            elif "event" in r:
-                pass  # handled below via the events file tail
+        fire_schedule(rules, now, hm, dow, last_fire)
 
         # --- event file tail ---
         try:
@@ -117,24 +151,7 @@ def main():
                     f.seek(last_event_pos)
                     chunk = f.read()
                     last_event_pos = f.tell()
-                for line in chunk.splitlines():
-                    try:
-                        ev = json.loads(line)
-                    except ValueError:
-                        continue
-                    kind = ev.get("event") or _guess_event(ev.get("raw", ""))
-                    for i, r in enumerate(rules):
-                        if not r.get("enabled", True) or r.get("event") != kind:
-                            continue
-                        cd = int(r.get("cooldown_sec", 300))
-                        if time.time() - last_fire.get(("e", i), 0) < cd:
-                            continue
-                        cmd = r.get("cmd", "")
-                        if not CMD_RE.match(cmd):
-                            continue
-                        last_fire[("e", i)] = time.time()
-                        if write_ctrl(cmd):
-                            log(f"event '{kind}' -> {cmd}")
+                fire_events(rules, chunk, last_fire)
         except FileNotFoundError:
             pass
 
