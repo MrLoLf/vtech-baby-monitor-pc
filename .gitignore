@@ -18,6 +18,9 @@ __pycache__/
 *.pyc
 *.img
 *.xapk
+.coverage
+.ruff_cache/
+mitm_mcp_traffic.db
 
 # --- local artifacts ---
 docs/mitm_mcp_traffic.db

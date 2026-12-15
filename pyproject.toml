@@ -1,0 +1,33 @@
+[project]
+name = "vtech-baby-monitor"
+version = "0.1.0"
+description = "Device-free tooling for the VTech baby monitor bridge (relay, telemetry, automations, analysis)"
+requires-python = ">=3.10"
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+exclude = ["__pycache__", "data", "recordings"]
+
+[tool.ruff.lint]
+# E/W: pycodestyle, F: pyflakes, B: bugbear, S: bandit-ish safety hints,
+# I: import sorting, UP: pyupgrade. Keep it pragmatic for scripts + modules.
+select = ["E", "F", "W", "B", "I", "UP"]
+ignore = [
+    "E501", # line length handled by formatter, not checker
+    "UP009", # shebangs are intentional for src/relay + scripts
+]
+
+[tool.ruff.lint.per-file-ignores]
+# hyphenated module name can't be imported normally
+"src/relay/talk-relay.py" = ["E402"]
+
+[tool.coverage.run]
+source = ["src/relay", "src/analysis"]
+omit = ["src/relay/talk-relay.py"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+]
