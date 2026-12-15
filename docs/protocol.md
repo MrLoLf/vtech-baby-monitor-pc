@@ -18,6 +18,23 @@ device on our own network.
   20-byte legacy layout — the bridge retries with the legacy layout on
   `-46`).
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant X as vtech-bridge
+    participant T as ☁️ TUTK cloud
+    participant C as 📷 camera
+
+    X->>T: TUTK connect (UID + authkey)
+    Note over X: legacy 20-byte struct,<br/>retry 0x98 struct on rc=-46
+    X->>T: X25519 key agreement
+    T->>C: relay channel setup
+    Note over X,C: AV serv dialed with uid="" and<br/>EMPTY password (device pwd → -20011)
+    X->>C: register 8 native callbacks<br/>(NULL → -20041, VTECH_TALK_NOAUTH=1)
+    C-->>X: connect-sync burst (0x32b, 0x74c, 0x7a5,<br/>0x7b1, 0x734, 0x7d7, 0x736)
+    C-->>X: AV stream + IOCtrl pushes
+```
+
 ## Video / audio downlink
 
 - Camera dials the AV serv channel with `uid=""` and an **empty** password
@@ -28,7 +45,30 @@ device on our own network.
 
 ## Talk uplink (browser mic → camera speaker)
 
+<p align="center">
+  <img src="images/talk-path.svg" alt="Talk uplink chain: mic, AudioWorklet, talk-relay, bridge encoder, TUTK, camera speaker" width="900">
+</p>
+
 Sequence that works (matches the Baby Pro app):
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant X as bridge talk thread
+    participant C as 📷 camera
+
+    X->>C: open fresh IOTC channel
+    X->>C: IOCtrl 0x350 SPEAKERSTART + free ch idx<br/>(exactly ONCE — a second breaks the session)
+    X->>C: avServStartEx(ch=1) → 1
+    loop mic frames
+        X->>X: AUDIO_ENC_Encode(handle, in, 160 B)
+        X->>C: avSendAudioData(servIndex, SFrameInfo + payload)
+    end
+    alt rc = -20006
+        X->>C: serv_reset(idx, 1, 30)
+        X->>C: resume avSendAudioData
+    end
+```
 
 1. Open a **fresh IOTC channel** for talk.
 2. Send **IOCtrl `0x350` (SPEAKERSTART)** exactly **once**, with a free
@@ -94,6 +134,21 @@ bridge stderr).
 `raw <hexop> <hexpl>` (generic probe, payload ≤64 B), `start`, `stop`.
 
 ## Telemetry (0x734 params read)
+
+```mermaid
+flowchart LR
+    CAM["📷 camera"] -->|"IOCtrl pushes"| EP["event pump thread<br/>(sole avRecvIOCtrl owner)"]
+    EP -->|"0x1fff motion/sound/temp<br/>0x738 temp · 0x7ac state · 0x785 daynight"| LOG["stderr: [bridge] EVENT …"]
+    EP -->|"everything else"| Q[("queue")]
+    Q --> W["wait_ioctl / talk drains"]
+    LOG --> T["telemetry.py (tails docker logs)"]
+    T --> E[("data/events.jsonl")]
+    T --> P[("data/telemetry/telemetry.jsonl")]
+    T -.->|"optional"| M["MQTT<br/>vtech/events · vtech/telemetry"]
+    T --> R["talk-relay /events /telemetry"]
+    R --> W2["webview 🔔 + charts"]
+    T --> A["automations.py (rules.json)"]
+```
 
 `get params` triggers a `0x734` read; the bridge logs the decoded values:
 

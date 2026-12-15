@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 300" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/>
+    </marker>
+  </defs>
+  <style>
+    .box { rx:12; fill:#f0fdf4; stroke:#16a34a; stroke-width:1.6; }
+    .t   { font-size:14px; font-weight:700; fill:#14532d; }
+    .s   { font-size:11.5px; fill:#3f6212; }
+    .num { font-size:13px; font-weight:700; fill:#ffffff; }
+    .edge{ stroke:#16a34a; stroke-width:2; fill:none; marker-end:url(#a); }
+    .note{ font-size:12px; fill:#475569; }
+  </style>
+
+  <text x="20" y="30" font-size="15" font-weight="700" fill="#1e293b">Talk uplink: browser microphone → camera speaker</text>
+
+  <!-- steps -->
+  <g>
+    <rect class="box" x="20" y="60" width="150" height="110"/>
+    <circle cx="42" cy="82" r="12" fill="#16a34a"/><text class="num" x="38" y="87">1</text>
+    <text class="t" x="95" y="112" text-anchor="middle">🎤 Mic</text>
+    <text class="s" x="32" y="132">getUserMedia</text>
+    <text class="s" x="32" y="148">Talk button</text>
+  </g>
+  <path class="edge" d="M170,115 L195,115"/>
+
+  <g>
+    <rect class="box" x="195" y="60" width="150" height="110"/>
+    <circle cx="217" cy="82" r="12" fill="#16a34a"/><text class="num" x="213" y="87">2</text>
+    <text class="t" x="270" y="112" text-anchor="middle">AudioWorklet</text>
+    <text class="s" x="207" y="132">8 kHz mono</text>
+    <text class="s" x="207" y="148">s16le PCM chunks</text>
+  </g>
+  <path class="edge" d="M345,115 L370,115"/>
+
+  <g>
+    <rect class="box" x="370" y="60" width="150" height="110"/>
+    <circle cx="392" cy="82" r="12" fill="#16a34a"/><text class="num" x="388" y="87">3</text>
+    <text class="t" x="445" y="112" text-anchor="middle">talk-relay</text>
+    <text class="s" x="382" y="132">POST /pcm →</text>
+    <text class="s" x="382" y="148">talk-pcm fifo</text>
+  </g>
+  <path class="edge" d="M520,115 L545,115"/>
+
+  <g>
+    <rect class="box" x="545" y="60" width="170" height="110"/>
+    <circle cx="567" cy="82" r="12" fill="#16a34a"/><text class="num" x="563" y="87">4</text>
+    <text class="t" x="630" y="112" text-anchor="middle">bridge encoder</text>
+    <text class="s" x="557" y="132">libMediaConvert G.711-A</text>
+    <text class="s" x="557" y="148">20 ms / 160 B frames</text>
+  </g>
+  <path class="edge" d="M715,115 L740,115"/>
+
+  <g>
+    <rect class="box" x="740" y="60" width="240" height="110"/>
+    <circle cx="762" cy="82" r="12" fill="#16a34a"/><text class="num" x="758" y="87">5</text>
+    <text class="t" x="860" y="112" text-anchor="middle">TUTK → 📷 speaker</text>
+    <text class="s" x="752" y="132">0x350 SPEAKERSTART (once!)</text>
+    <text class="s" x="752" y="148">avServStartEx → avSendAudioData</text>
+  </g>
+
+  <text class="note" x="20" y="215">⚠️  A second 0x350 breaks the session.   ·   rc=-20006 → serv_reset(idx, 1, 30) recovery.   ·   Uplink unencrypted, SFrameInfo 16 B header.</text>
+  <text class="note" x="20" y="240">Music/files use the same path: relay MusicPlayer pumps s16le into talk-pcm at realtime pace (mic and music are mutually exclusive → 409).</text>
+  <text class="note" x="20" y="265">Details: docs/protocol.md §Talk uplink.</text>
+</svg>

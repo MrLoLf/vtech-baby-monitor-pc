@@ -1,5 +1,19 @@
 # Setup Guide
 
+```mermaid
+flowchart TD
+    A["1️⃣ Camera credentials<br/>src/tools/vtech_cloud_credentials_pro.py<br/>→ private/camera-credentials.env (600)"]
+    B["2️⃣ Bionic rootfs (build machine only)<br/>system.img → bionic-rootfs/"]
+    C["3️⃣ Install services<br/>scripts/install-services.sh<br/>(systemd user units + linger)"]
+    D["4️⃣ Build bridge image<br/>scripts/build.sh<br/>(NDK + bionic rootfs + legacy SDK libs)"]
+    E["5️⃣ Start<br/>scripts/start.sh"]
+    F["🌐 http://127.0.0.1:8090/index.html"]
+
+    A --> E
+    B --> D --> E --> F
+    C --> E
+```
+
 ## Prerequisites
 
 | Requirement | Why |

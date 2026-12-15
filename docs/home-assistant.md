@@ -1,5 +1,15 @@
 # Home Assistant integration
 
+```mermaid
+flowchart LR
+    CAM["📷 camera"] --> BR["vtech-bridge"]
+    BR -->|"RTSP (loopback)"| RT["go2rtc :18554"]
+    RT -->|"ffmpeg camera platform"| HA["🏠 Home Assistant"]
+    BR -->|"EVENT log lines"| TL["telemetry.py"]
+    TL -.->|"MQTT JSON"| MQ["broker"]
+    MQ -->|"mqtt sensor / event triggers"| HA
+```
+
 No custom component needed — the two standard integrations cover everything:
 
 ## 1. Camera (RTSP)

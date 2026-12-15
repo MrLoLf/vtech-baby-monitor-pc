@@ -1,5 +1,21 @@
 # Windows guide (WSL2)
 
+```mermaid
+flowchart TB
+    subgraph WIN["Windows"]
+        FF["Firefox :8090<br/>(localhost forwarding)"]
+        subgraph WSL["WSL2 — Ubuntu (systemd optional)"]
+            SV["webview + talk-relay<br/>(systemd user services or bg processes)"]
+            DK["Docker Desktop (WSL2 engine)"]
+            CT["vtech-bridge container<br/>(arm64 via binfmt/qemu)"]
+        end
+    end
+    FF -->|"localhost"| SV
+    SV -->|"fifos in ~/"| CT
+    DK --> CT
+    CT <--> CL["☁️ TUTK cloud"] <--> CAM["📷 camera"]
+```
+
 There is no native Windows build — the bridge is an Android/ARM64 binary and
 the helpers assume a POSIX environment. The supported way on Windows is
 **WSL2** (Windows Subsystem for Linux). Everything then runs exactly as on

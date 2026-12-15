@@ -1,5 +1,13 @@
 # RTSP export & recordings
 
+```mermaid
+flowchart LR
+    CAM["📷 camera"] -->|"TUTK"| BR["vtech-bridge"]
+    BR -->|"MPEG-TS"| G["go2rtc"]
+    G -->|"rtsp://127.0.0.1:18554/vtech_baby"| REC["record.sh / snapshot.sh<br/>(-c copy, no re-encode)"]
+    G --> VLC["VLC / ffplay / Frigate / HA"]
+```
+
 go2rtc re-serves the camera as standard RTSP on the loopback interface:
 
 ```

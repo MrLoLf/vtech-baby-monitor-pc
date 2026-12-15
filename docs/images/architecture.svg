@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/>
+    </marker>
+  </defs>
+
+  <style>
+    .box   { rx:10; stroke-width:1.6; }
+    .t     { font-size:14px; font-weight:600; fill:#1e293b; }
+    .s     { font-size:11.5px; fill:#475569; }
+    .lbl   { font-size:11.5px; fill:#334155; }
+    .zone  { font-size:13px; font-weight:700; fill:#64748b; }
+    .edge  { stroke:#475569; stroke-width:1.8; fill:none; marker-end:url(#arrow); }
+    .edgeG { stroke:#16a34a; stroke-width:1.8; fill:none; marker-end:url(#arrowGreen); stroke-dasharray:6 4; }
+  </style>
+
+  <!-- PC zone -->
+  <rect x="16" y="16" width="740" height="528" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="8 5"/>
+  <text class="zone" x="32" y="42">🖥️ Your PC — every listener binds 127.0.0.1</text>
+
+  <!-- Firefox -->
+  <rect class="box" x="40" y="60" width="290" height="185" fill="#e0f2fe" stroke="#0284c7"/>
+  <text class="t" x="56" y="84">Firefox</text>
+  <rect x="56" y="96" width="258" height="52" rx="8" fill="#ffffff" stroke="#7dd3fc"/>
+  <text class="s" x="68" y="117">Webview UI — video · talk · settings</text>
+  <text class="s" x="68" y="134" font-weight="700">:8090</text>
+  <rect x="56" y="160" width="258" height="52" rx="8" fill="#ffffff" stroke="#7dd3fc"/>
+  <text class="s" x="68" y="181">AudioWorklet mic</text>
+  <text class="s" x="68" y="198">8 kHz mono s16le PCM chunks</text>
+
+  <!-- talk-relay -->
+  <rect class="box" x="40" y="300" width="290" height="96" fill="#dcfce7" stroke="#16a34a"/>
+  <text class="t" x="56" y="324">talk-relay.py</text>
+  <text class="s" x="56" y="342">/pcm  /ctrl  /start  /stop  /music</text>
+  <text class="s" x="56" y="359">strict regex whitelist → fifo</text>
+  <text class="s" x="56" y="380" font-weight="700">:8091</text>
+
+  <!-- fifos -->
+  <rect class="box" x="40" y="440" width="290" height="66" fill="#dcfce7" stroke="#16a34a"/>
+  <text class="t" x="56" y="466">talk fifos</text>
+  <text class="s" x="56" y="486">talk-pcm · talk-ctrl  (host path)</text>
+
+  <!-- docker container -->
+  <rect x="380" y="60" width="340" height="446" rx="14" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.8"/>
+  <text class="zone" x="396" y="86">🐳 docker vtech-bridge (arm64)</text>
+
+  <rect class="box" x="404" y="100" width="292" height="100" fill="#fef9c3" stroke="#ca8a04"/>
+  <text class="t" x="420" y="124">go2rtc</text>
+  <text class="s" x="420" y="142">WebRTC · RTSP · API</text>
+  <text class="s" x="420" y="160" font-weight="700">:1984 API · :8555 WebRTC · :18554 RTSP</text>
+  <text class="s" x="420" y="180">spawns the bridge on first viewer</text>
+
+  <rect class="box" x="404" y="224" width="292" height="196" fill="#ffffff" stroke="#7c3aed" stroke-dasharray="5 4"/>
+  <text class="s" x="420" y="246" font-weight="700">bionic chroot (qemu-user, ARM64)</text>
+  <rect class="box" x="424" y="262" width="252" height="96" fill="#ede9fe" stroke="#7c3aed"/>
+  <text class="t" x="440" y="286">vtech-bridge</text>
+  <text class="s" x="440" y="304">TUTK client · talk uplink thread</text>
+  <text class="s" x="440" y="321">decrypt → MPEG-TS (ffmpeg)</text>
+  <text class="s" x="440" y="338">IOCtrl camera control</text>
+  <rect x="424" y="372" width="252" height="36" rx="8" fill="#ffffff" stroke="#a78bfa"/>
+  <text class="s" x="440" y="394">dnsmasq 127.0.0.1:53</text>
+
+  <!-- cloud + camera -->
+  <rect class="box" x="800" y="120" width="180" height="86" fill="#ffedd5" stroke="#ea580c"/>
+  <text class="t" x="816" y="146">☁️ VTech / TUTK</text>
+  <text class="s" x="816" y="164">cloud P2P relay</text>
+  <text class="s" x="816" y="181">X25519 key agreement</text>
+
+  <rect class="box" x="800" y="300" width="180" height="100" fill="#fee2e2" stroke="#dc2626"/>
+  <text class="t" x="816" y="326">📷 RM2751 camera</text>
+  <text class="s" x="816" y="344">behind its own</text>
+  <text class="s" x="816" y="361">192.168.30.x AP</text>
+  <text class="s" x="816" y="378">🔊 speaker · 🌙 night light</text>
+
+  <!-- edges -->
+  <path class="edge" d="M330,122 C370,122 370,140 404,142"/>
+  <text class="lbl" x="330" y="112">WebRTC</text>
+
+  <path class="edge" d="M550,200 L550,262"/>
+  <text class="lbl" x="560" y="236">exec: MPEG-TS</text>
+
+  <path class="edge" d="M150,245 L150,300"/>
+  <text class="lbl" x="158" y="276">POST /pcm · /ctrl</text>
+
+  <path class="edge" d="M110,396 L110,440"/>
+
+  <path class="edgeG" d="M330,472 C390,472 400,400 424,368"/>
+  <text class="lbl" x="336" y="446">bind mount</text>
+
+  <path class="edge" d="M676,300 C740,280 740,200 800,170"/>
+  <text class="lbl" x="700" y="238">TUTK P2P</text>
+
+  <path class="edge" d="M890,206 L890,300"/>
+</svg>

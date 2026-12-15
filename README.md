@@ -50,17 +50,30 @@ your own machine; no third-party cloud services besides VTech's own
 
 ## Architecture (short version)
 
-```
-Firefox (webview :8090)
-   │  video: WebRTC                │  mic PCM: HTTP POST /pcm
-   ▼                               ▼
-go2rtc (:1984/:8555)          talk-relay (:8091)
-   │                               │ fifos
-   ▼                               ▼
-vtech-bridge container  ◄── bionic chroot, ARM64 via qemu-user ──►  TUTK cloud ──► Camera
+<p align="center">
+  <a href="docs/architecture.md"><img src="docs/images/architecture.svg" alt="Architecture overview: PC components, docker container, TUTK cloud and camera" width="900"></a>
+</p>
+
+```mermaid
+flowchart LR
+    UI["Firefox webview :8090<br/>video · talk · settings"]
+    TR["talk-relay :8091<br/>whitelisted /pcm /ctrl"]
+    F[("talk fifos")]
+    subgraph D["docker vtech-bridge"]
+        G["go2rtc<br/>:1984 · :8555 · :18554"]
+        B["vtech-bridge<br/>ARM64/bionic via qemu"]
+    end
+    CL["☁️ VTech TUTK cloud"]
+    CAM["📷 RM2751 camera"]
+
+    UI -->|"WebRTC video+audio"| G
+    G -->|"exec: MPEG-TS"| B
+    UI -->|"POST /pcm · /ctrl"| TR --> F -->|"bind mount"| B
+    B <-->|"TUTK P2P relay"| CL <--> CAM
 ```
 
-Full diagram and component details: [docs/architecture.md](docs/architecture.md)
+Full diagrams (video/talk/settings sequence flows) and component details:
+[docs/architecture.md](docs/architecture.md)
 
 ## Quick start
 
