@@ -58,19 +58,30 @@ Falls die Kamera kein Mikrofon-Audio hört:
 
 ## 3. Zeitzone-SET + Uhrzeit-Sync (0x3a0)
 
-Bisher nur `get tz` (0x3a0, 268 B Zeros). Fehlt:
+Bisher nur `get tz` (0x3a0, 268 B Zeros). Die App selbst SETzt die
+Zeitzone nie (dex-Analyse: nur 0x3a0-GETs, kein SET-Timeopcode).
+Status:
 
-- [ ] SET-Shape aus App-Smali rekonstruieren (0x3a0/0x3a1)
-- [ ] ctrl-Kommando `tz <posix-string>` oder `tz <offset>` + `time sync`
-- [ ] UI-Feld im Settings-Panel
+- [x] SET-Shape rekonstruiert? — nein, statisch nicht rekonstruierbar;
+  `tz <offset_min>` sendet jetzt 0x3a2 mit gespiegelter 0x3a1-Reply-Shape
+  `{16, 1, offset_min, 0}` und loggt die ACK (0x3a3) — **experimentell**
+- [x] ctrl-Kommando `tz <offset>` (Relay-Whitelist -840..840);
+  `time sync` entfällt — kein bekannter Opcode, kein App-Äquivalent
+- [x] UI-Feld im Settings-Panel (Minuten-Eingabe + „Setzen")
+- [ ] Live-Verifizierung mit Kamera: ACK-Shape prüfen, `get tz` danach
+  gegenlesen
 
 ## 4. Nachtlicht: Regenbogen-Modus + `nltimer` (0x7cc) verifizieren
 
 - [ ] 0x7cc-Timer-Shape live verifizieren (`nltimer <0|1> <mins>` ist
   geraten; docs/protocol.md als unverifiziert markiert)
-- [ ] Rainbow-Mode: App-Verhalten aus Smali ableiten (Farbsequenz
-  presumably camera-seitig oder als Sequenz von 0x7d4-Werten) und als
-  UI-Swatch "Regenbogen" ergänzen
+- [x] Rainbow-Mode als UI-Swatch „Regenbogen": App-Payload-Bytes sind
+  durch Control-Flow-Flattening statisch nicht recoverable → Umsetzung
+  als RGB-Zyklus (8 Farben, 900 ms) über den live-verifizierten
+  `nightrgb`-Pfad; jeder andere Nachtlicht-Regler stoppt den Zyklus
+- [x] `nlpattern <byte>` (0x7d4 `{byte,0,0,0,0,0,0,0}`) als
+  Live-Probe für kamera-seitige Pattern-Bytes ergänzt (experimentell)
+- [ ] Live-Verifizierung: 0x7cc-Timer + `nlpattern`-Bytes durchprobieren
 
 ## 5. Bridge EVENT-Pump + Browser-Benachrichtigungen
 

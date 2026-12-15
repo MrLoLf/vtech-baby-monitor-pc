@@ -342,6 +342,7 @@
                 <button class="preset" data-rgb="51 204 85" style="--c:#3c5" title="Grün"></button>
                 <button class="preset" data-rgb="51 170 255" style="--c:#3af" title="Hellblau"></button>
                 <button class="preset" data-rgb="0 201 201" style="--c:#0cc" title="Ozean"></button>
+                <button class="preset" id="nl-rainbow" style="--c:#fff; background: conic-gradient(#f33, #fd3, #3c5, #0cc, #3af, #94f, #f33)" title="Regenbogen (RGB-Zyklus)"></button>
                 <input type="color" id="nl-custom" value="#4cc2ff" title="Eigene Farbe">
             </span>
         </div>
@@ -422,6 +423,11 @@
                 <option value="1">An</option>
                 <option value="0">Aus</option>
             </select>
+        </div>
+        <div class="field" title="GMT-Offset in Minuten - experimenteller SET über 0x3a2">
+            <label for="tz-off">Zeitzone</label>
+            <input type="number" id="tz-off" min="-840" max="840" step="15" value="60" title="Offset zu UTC in Minuten (60 = MEZ)">
+            <button id="tz-set" title="Zeitzone setzen (experimentell)">Setzen</button>
         </div>
         <div class="field">
             <label for="quality">Qualität</label>
@@ -785,6 +791,7 @@
     const presets = document.querySelectorAll('.preset');
 
     function setNightlight(v) {
+        stopRainbow();
         nl = v;
         if (v) nlLast = v;
         sendCtrl('night ' + v);
@@ -807,6 +814,7 @@
     const rgbBtns = document.querySelectorAll('#nl-rgb .preset');
 
     function setNightRgb(rgbStr) {
+        stopRainbow();
         if (rgbStr === nlRgbLast && nl) {
             // second click on the same color -> off
             setNightlight(0);
@@ -826,6 +834,45 @@
     document.getElementById('nl-custom').addEventListener('change', (e) => {
         const h = e.target.value;
         setNightRgb([1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(' '));
+    });
+
+    // Rainbow mode: cycles a fixed RGB sequence through the same live-verified
+    // nightrgb path (the app's own pattern bytes are obfuscated in the APK,
+    // see TODO.md §4). Any other night-light control stops the cycle.
+    const rainbowBtn = document.getElementById('nl-rainbow');
+    const RAINBOW = [[255, 0, 0], [255, 128, 0], [255, 255, 0], [0, 255, 0],
+                     [0, 255, 255], [0, 128, 255], [0, 0, 255], [160, 0, 255]];
+    let rainbowTimer = 0;
+
+    function stopRainbow() {
+        if (rainbowTimer) {
+            clearInterval(rainbowTimer);
+            rainbowTimer = 0;
+            rainbowBtn.classList.remove('active');
+        }
+    }
+
+    rainbowBtn.addEventListener('click', () => {
+        if (rainbowTimer) {
+            stopRainbow();
+            setNightlight(0);
+            return;
+        }
+        let i = 0;
+        const tick = () => {
+            const [r, g, b] = RAINBOW[i++ % RAINBOW.length];
+            sendCtrl('nightrgb ' + r + ' ' + g + ' ' + b);
+            nl = 1;
+            nlBtn.querySelector('.lbl').textContent = 'Ein';
+            const css = 'rgb(' + r + ',' + g + ',' + b + ')';
+            nlDot.style.background = css;
+            nlDot.style.boxShadow = '0 0 8px ' + css;
+            presets.forEach((x) => x.classList.remove('active'));
+            rgbBtns.forEach((x) => x.classList.remove('active'));
+        };
+        tick();
+        rainbowTimer = setInterval(tick, 900);
+        rainbowBtn.classList.add('active');
     });
 
     const lullTrack = document.getElementById('lull-track');
@@ -867,6 +914,18 @@
     bindSel('led', (v) => 'led ' + v); // bridge: 0 = LED on, 1 = LED off
     bindSel('dst', (v) => 'dst ' + v);
     bindSel('quality', (v) => 'quality ' + v);
+
+    // Timezone (experimental SET probe 0x3a2 - the app only ever GETs 0x3a0).
+    const tzOff = document.getElementById('tz-off');
+    document.getElementById('tz-set').addEventListener('click', () => {
+        const off = parseInt(tzOff.value, 10);
+        if (Number.isNaN(off) || off < -840 || off > 840) {
+            cfgStatus.textContent = 'Offset muss -840..840 sein';
+            cfgStatus.style.color = 'var(--danger)';
+            return;
+        }
+        sendCtrl('tz ' + off);
+    });
 
     // Temperature alert: enable select + max/min inputs (°C, sent as 0.1 °C).
     const tempEn = document.getElementById('temp-en');

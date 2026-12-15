@@ -9,6 +9,11 @@
  *   nlnew <0|1>       -> 0x7d4 8B {state, 0,0,0,0,0,0,0} (NEW family on/off)
  *   nlbright c level  -> 0x7c8 2B {custom, level} (shape unconfirmed)
  *   nltimer en mins   -> 0x7cc 2B {enabled, minutes} (shape unconfirmed)
+ *   nlpattern <byte>  -> 0x7d4 8B {byte,0,0,0,0,0,0,0} (experimental pattern
+ *                        probe - fixed-colour/pattern variants dispatch here
+ *                        with their own first byte, values unknown)
+ *   tz <offset_min>   -> 0x3a2 16B {16, 1, offset_min, 0} (experimental SET
+ *                        probe; the app only ever GETs 0x3a0)
  *   vol <0-5>         -> 0x733 GET + 0x731 SET (speaker/lullaby volume, RMW)
  *   lulltimer <mins>  -> 0x733 GET + 0x731 SET (auto-off 0/15/30/45/60 min)
  *   led <0|1>         -> 0x711 8B int@4 = 1-off/0-on (online status LED)
@@ -227,6 +232,38 @@ static int handle_setting_cmd(talk_ctx_t *ctx, const char *line) {
       LOG("talk: ctrl '%s' - IOCtrl(0x7cc timer) = %d", line, rc);
       return 1;
     }
+  }
+  /* Night-light pattern probe (0x7d4): the app dispatches fixed-colour /
+   * pattern variants here with their own first byte; the values are obfuscated
+   * in the APK, so this is an experimental probe (see TODO.md §4). */
+  if (sscanf(line, "nlpattern %d", &v) == 1 && v >= 0 && v <= 255) {
+    memset(p, 0, sizeof(p));
+    p[0] = (uint8_t)v;
+    int rc = ctx->send_ioctl(ctx->av, 0x7d4, (const char *)p, 8);
+    LOG("talk: ctrl '%s' - IOCtrl(0x7d4 pattern %d, experimental) = %d", line,
+        v, rc);
+    return 1;
+  }
+  /* Timezone SET probe (0x3a2): the app only ever GETs timezone (0x3a0), so
+   * this mirrors the documented 0x3a1 reply shape {size=16, supported=1,
+   * offset_min, tz_index} - experimental, ACK logged for live verification. */
+  if (sscanf(line, "tz %d", &v) == 1 && v >= -840 && v <= 840) {
+    uint8_t q[16];
+    memset(q, 0, sizeof(q));
+    *(int32_t *)(q + 0) = 16;  /* struct size */
+    *(int32_t *)(q + 4) = 1;   /* supported */
+    *(int32_t *)(q + 8) = v;   /* GMT offset in minutes */
+    *(int32_t *)(q + 12) = 0;  /* tz index */
+    int rc = ctx->send_ioctl(ctx->av, 0x3a2, (const char *)q, 16);
+    LOG("talk: ctrl 'tz %d' - IOCtrl(0x3a2 tz, experimental) = %d", v, rc);
+    char ibuf[64];
+    int n = 0;
+    if (wait_ioctl(ctx, 0x3a3, ibuf, sizeof(ibuf), &n, 20) < 0) {
+      LOG("talk: tz: no 0x3a3 ACK");
+    } else {
+      LOG("talk: tz ACK 0x3a3 len=%d", n);
+    }
+    return 1;
   }
   /* Speaker volume / lullaby timer: read-modify-write via 0x733 -> 0x731. */
   if (sscanf(line, "vol %d", &v) == 1 && v >= 0 && v <= 5) {

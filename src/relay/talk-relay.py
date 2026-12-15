@@ -58,6 +58,8 @@ CTRL_ALLOWED = [
     re.compile(r"^nlnew [01]$"),
     re.compile(r"^nlbright [01] (25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$"),
     re.compile(r"^nltimer [01] (1440|[1-9]\d?\d?|0)$"),
+    re.compile(r"^nlpattern (25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$"),
+    re.compile(r"^tz (-?840|-?8[0-3]\d|-?[1-7]\d{2}|-?[1-9]\d|-?\d)$"),
     re.compile(r"^vol [0-5]$"),
     re.compile(r"^lulltimer (0|15|30|45|60)$"),
     re.compile(r"^led [01]$"),

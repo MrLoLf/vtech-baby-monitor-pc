@@ -188,6 +188,8 @@ class TestTalkRelayWhitelist(unittest.TestCase):
         for cmd in ("night 0", "night 3", "nv 2", "lullaby 9", "lullabystop",
                     "nightrgb 255 128 0", "nightrgb 0 0 0", "nlnew 1",
                     "nlbright 1 100", "nltimer 1 60", "nltimer 0 0",
+                    "nlpattern 0", "nlpattern 255", "tz 60", "tz 0",
+                    "tz -840", "tz 840",
                     "vol 5", "lulltimer 30", "led 0", "dst 1",
                     "motion 50 1", "sound 1", "tempdet 1 400 300", "tempdet 0 100 50",
                     "quality 2", "get params", "get tz", "start", "stop",
@@ -200,7 +202,8 @@ class TestTalkRelayWhitelist(unittest.TestCase):
                     "night 1\nstop", "night 1; reboot", "start extra",
                     "nightrgb 256 0 0", "nltimer 1 1441", "lulltimer 20",
                     "motion 51 1", "tempdet 1 401 300", "tempdet 1 400 301",
-                    "quality 3",
+                    "quality 3", "nlpattern 256", "nlpattern -1",
+                    "tz 841", "tz -841", "tz 60x", "tz",
                     "lullaby 10", "led 2"):
             self.assertFalse(talk_relay.ctrl_allowed(cmd), msg=cmd)
 

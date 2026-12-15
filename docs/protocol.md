@@ -56,6 +56,8 @@ Audio format:
 | `0x7d4` | 8 B `{0x20, R, G, B, 0,0,0,0}` | new-family night light RGB color (live-verified on RM2751: red, green) |
 | `0x7c8` | 2 B `{1, level}` | night light brightness (live-verified: dims the light) |
 | `0x7cc` | 2 B | night light timer (enable + minutes) |
+| `0x7d4` | 8 B `{byte,0,0,0,0,0,0,0}` | night light pattern probe (experimental; pattern first-byte unknown) |
+| `0x3a2` | 16 B `{16, 1, offset_min, 0}` | timezone SET probe (experimental; app only GETs `0x3a0`) |
 | `0x715` | 0/1/2 | night vision auto / IR on / off |
 | `0x735` | 0–9 | play lullaby track (0 = play all; ack via `0x736`) |
 | `0x735` | -1 | stop lullaby (sent automatically after handshake so a handset- or timer-started lullaby is killed) |
@@ -71,13 +73,20 @@ Audio format:
 The `0x7d4`/`0x7c8`/`0x7cc` shapes were recovered from Baby Pro app
 smali (baksmali) and Kasoo's `35-other-model-opcodes.md`. This RM2751
 firmware honors the `0x7d4` RGB and on/off and the `0x7c8` brightness
-(live-tested); `0x7cc` (timer) is still unverified.
+(live-tested); `0x7cc` (timer) is still unverified. The `0x7d4`
+pattern first byte and the `0x3a2` timezone-SET shape are guesses: the
+app's pattern payloads are hidden behind control-flow flattening and the
+app never SETs timezone at all (only `0x3a0` GET) — both need live
+verification (`nlpattern <byte>`, `tz <offset_min>`; ACKs logged to the
+bridge stderr).
 
 ### Ctrl commands (talk-ctrl FIFO / relay `/ctrl`)
 
 `night <0-3>`, `nv <0|1|2>`, `lullaby <0-9>`, `lullabystop`,
 `nightrgb R G B`, `nlnew <0|1>`, `nlbright <0|1> <lvl>`,
-`nltimer <0|1> <mins>`, `vol <0-5>`, `lulltimer <0|15|30|45|60>`,
+`nltimer <0|1> <mins>`, `nlpattern <0-255>` (experimental),
+`tz <offset_min>` (experimental, -840..840),
+`vol <0-5>`, `lulltimer <0|15|30|45|60>`,
 `led <0|1>` (0 = on), `dst <0|1>`, `motion <0|25|50|75> <rec>`,
 `sound <0|1>`, `tempdet <0|1> <maxC10> <minC10>`, `quality <1|2>`,
 `get <params|led|motion|sound|temp|quality|daynight|night|dst|tz>`
