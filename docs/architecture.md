@@ -59,7 +59,8 @@ flowchart LR
     CH --- DNS
     B -- "TUTK P2P (X25519 handshake,<br/>relay through cloud)" --> CLOUD
     CLOUD <--> CAM
-    CAM -- "RTSP-like AV stream" --> CLOUD --> B
+    CAM -- "RTSP-like AV stream" --> CLOUD
+    CLOUD --> B
 ```
 
 ## Video path
@@ -67,12 +68,12 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     autonumber
-    actor U as 👤 viewer
-    participant W as Firefox webview
-    participant G as go2rtc
-    participant X as vtech-bridge<br/>(qemu ARM64)
-    participant T as ☁️ TUTK cloud
-    participant C as 📷 camera
+    actor U as "👤 viewer"
+    participant W as "Firefox webview"
+    participant G as "go2rtc"
+    participant X as "vtech-bridge<br/>(qemu ARM64)"
+    participant T as "☁️ TUTK cloud"
+    participant C as "📷 camera"
 
     U->>W: opens index.html, presses play
     W->>G: WebRTC play request (:8555)
@@ -108,7 +109,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant W as Firefox (AudioWorklet)
+    participant W as "Firefox (AudioWorklet)"
     participant R as talk-relay :8091
     participant F as talk fifos
     participant X as vtech-bridge
@@ -142,14 +143,16 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    UI["webview dropdown /<br/>button / slider"] -->|"POST /ctrl"| W{"regex<br/>whitelist"}
-    W -->|"match"| F[("talk-ctrl fifo")]
-    W -->|"no match"| X403["403 rejected"]
+    UI["webview dropdown /<br/>button / slider"] -- "POST /ctrl" --> W{"regex<br/>whitelist"}
+    W -- "match" --> F[("talk-ctrl fifo")]
+    W -- "no match" --> X403["403 rejected"]
     F --> H["handle_setting_cmd()"]
     H --> I1["IOCtrl 0x7a2 …"]
     H --> I2["IOCtrl 0x735 …"]
     H --> IN["IOCtrl 0x3a2 …"]
-    I1 & I2 & IN --> CAM["📷 camera"]
+    I1 --> CAM["📷 camera"]
+    I2 --> CAM
+    IN --> CAM
 ```
 
 Webview dropdowns → `talk-relay /ctrl` (strict whitelist) → `talk-ctrl`
@@ -166,16 +169,16 @@ fifo → bridge `handle_setting_cmd()` → TUTK IOCtrl:
 
 ```mermaid
 flowchart LR
-    CAM["📷 camera"] -->|"IOCtrl pushes<br/>0x1fff · 0x738 · 0x7ac · 0x785"| EP["bridge event pump"]
-    EP -->|"stderr: [bridge] EVENT …"| LOG["docker logs"]
-    EP -->|"queued"| Q["wait_ioctl / talk path"]
+    CAM["📷 camera"] -- "IOCtrl pushes<br/>0x1fff · 0x738 · 0x7ac · 0x785" --> EP["bridge event pump"]
+    EP -- "stderr: [bridge] EVENT …" --> LOG["docker logs"]
+    EP -- "queued" --> Q["wait_ioctl / talk path"]
     LOG --> TL["telemetry.py"]
     TL --> J1[("data/events.jsonl")]
     TL --> J2[("data/telemetry/telemetry.jsonl")]
-    TL -->|"MQTT (optional)"| MQTT["broker<br/>vtech/events · vtech/telemetry"]
+    TL -- "MQTT (optional)" --> MQTT["broker<br/>vtech/events · vtech/telemetry"]
     MQTT --> HA["🏠 Home Assistant"]
-    TL -->|"GET /events · /telemetry"| REL["talk-relay"]
-    REL -->|"poll"| WEB["webview<br/>🔔 notifications"]
+    TL -- "GET /events · /telemetry" --> REL["talk-relay"]
+    REL -- "poll" --> WEB["webview<br/>🔔 notifications"]
     TL --> AUT["automations.py<br/>rules.json"]
 ```
 
